@@ -1,0 +1,60 @@
+name: Telegram Ultra Fast Uploader
+
+on:
+  workflow_dispatch:
+
+jobs:
+  run_uploader:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+
+      - name: Install System Dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg p7zip-full curl
+
+      - name: Install Python Packages
+        run: |
+          pip install -q -U fastapi uvicorn websockets pyrogram tgcrypto requests urllib3 gdown mega.py yt-dlp curl-cffi
+
+      - name: Install Ngrok
+        run: |
+          curl -s https://ngrok-agent.s3.amazonaws.com/ngrok.asc | sudo tee /etc/apt/trusted.gpg.d/ngrok.asc >/dev/null
+          echo "deb https://ngrok-agent.s3.amazonaws.com buster main" | sudo tee /etc/apt/sources.list.d/ngrok.list
+          sudo apt update -qq && sudo apt install -y -qq ngrok
+
+      - name: Start Server & Fixed URL Tunnel
+        env:
+          NGROK_AUTHTOKEN: ${{ secrets.NGROK_AUTHTOKEN }}
+          NGROK_DOMAIN: ${{ secrets.NGROK_DOMAIN }}
+        run: |
+          # ১. পাইথন ওয়েব অ্যাপ চালু
+          python app.py &
+          APP_PID=$!
+          sleep 3
+
+          # ২. Ngrok কনফিগার ও ফিক্সড লিংক টানেল চালু
+          ngrok config add-authtoken "$NGROK_AUTHTOKEN"
+          ngrok http 8000 --domain="$NGROK_DOMAIN" --log=stdout > ngrok.log &
+          NGROK_PID=$!
+          sleep 4
+
+          FIXED_URL="https://$NGROK_DOMAIN"
+
+          echo "========================================================"
+          echo "🔗 আপনার পার্মানেন্ট ফিক্সড ড্যাশবোর্ড লিংক: $FIXED_URL"
+          echo "========================================================"
+
+          echo "### 🌐 Permanent Fixed Dashboard Link" >> $GITHUB_STEP_SUMMARY
+          echo "👉 **[এখানে ক্লিক করে ড্যাশবোর্ডে প্রবেশ করুন]($FIXED_URL)**" >> $GITHUB_STEP_SUMMARY
+
+          # পাইথন অ্যাপ শেষ হওয়া পর্যন্ত অপেক্ষা করবে
+          wait $APP_PID
+          kill -9 $NGROK_PID 2>/dev/null || true
