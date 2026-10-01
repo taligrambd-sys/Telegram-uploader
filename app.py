@@ -8,11 +8,10 @@ import re
 import asyncio
 import sqlite3
 import hashlib
-from urllib.parse import unquote, urlparse, parse_qs, quote
+from urllib.parse import unquote, urlparse, parse_qs
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException, Request
 from fastapi.responses import HTMLResponse
 import uvicorn
-from pyrogram.types import InlineKeyboardMarkup, InlineKeyboardButton
 
 try:
     from curl_cffi import requests as cffi_requests
@@ -22,7 +21,7 @@ except ImportError:
 app = FastAPI()
 
 DB_FILE = "users.db"
-COOKIE_FILE = "saved_cookies.txt"
+COOKIE_FILE = "cookies.txt"
 
 def init_db():
     conn = sqlite3.connect(DB_FILE)
@@ -67,34 +66,35 @@ def add_log(msg, is_error=False):
     except RuntimeError:
         pass
 
-# ----------------- UI -----------------
+# ----------------- UI Dashboard -----------------
 HTML_UI = """
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Universal Cloud & Stream Uploader Pro</title>
+    <title>Universal Cloud Uploader Pro</title>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <style>
         * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Inter', sans-serif; }
         body { background: #0b0f19; color: #f8fafc; display: flex; justify-content: center; padding: 25px 12px; }
-        .container { width: 100%; max-width: 800px; background: #161f30; padding: 25px; border-radius: 14px; box-shadow: 0 10px 30px rgba(0,0,0,0.6); }
+        .container { width: 100%; max-width: 720px; background: #161f30; padding: 25px; border-radius: 14px; box-shadow: 0 10px 30px rgba(0,0,0,0.6); }
         .top-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
         h2 { color: #38bdf8; font-weight: 700; font-size: 20px; }
         .form-group { margin-bottom: 14px; }
         .row { display: flex; gap: 12px; }
         .col { flex: 1; }
         label { display: block; font-size: 13px; margin-bottom: 6px; color: #94a3b8; font-weight: 600; }
-        input[type="text"], input[type="password"], textarea, select { width: 100%; padding: 10px; border-radius: 6px; border: 1px solid #334155; background: #0b0f19; color: #fff; font-size: 13px; outline: none; transition: border-color 0.2s; }
+        input[type="text"], input[type="password"], textarea, select { width: 100%; padding: 11px; border-radius: 6px; border: 1px solid #334155; background: #0b0f19; color: #fff; font-size: 13px; outline: none; transition: border-color 0.2s; }
         input:focus, textarea:focus, select:focus { border-color: #38bdf8; }
-        .btn-row { display: flex; gap: 10px; margin-top: 14px; }
+        .btn-row { display: flex; gap: 10px; margin-top: 12px; }
         button { width: 100%; padding: 12px; background: #0284c7; color: white; border: none; border-radius: 6px; font-size: 14px; font-weight: 600; cursor: pointer; transition: background 0.2s; }
         button:hover { background: #0369a1; }
         button:disabled { background: #334155; cursor: not-allowed; }
         .btn-cancel { background: #e11d48 !important; flex: 0.45; }
         .btn-cancel:hover { background: #be123c !important; }
         .btn-logout { width: auto; padding: 6px 14px; background: #475569; margin: 0; font-size: 12px; }
+        .btn-logout:hover { background: #64748b; }
         .status-box { margin-top: 22px; background: #0b0f19; border-radius: 8px; padding: 16px; border: 1px solid #334155; }
         .progress-title { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 6px; font-weight: 500; }
         .progress-bar-bg { width: 100%; height: 10px; background: #334155; border-radius: 5px; overflow: hidden; margin-bottom: 14px; }
@@ -102,43 +102,19 @@ HTML_UI = """
         .log-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
         .log-header span { font-size: 12px; color: #64748b; font-weight: 600; }
         .clear-btn { background: transparent; color: #94a3b8; border: 1px solid #334155; padding: 3px 8px; border-radius: 4px; font-size: 11px; cursor: pointer; width: auto; margin: 0; }
+        .clear-btn:hover { background: #1e293b; color: #f8fafc; }
         .log-box { height: 160px; background: #05070c; padding: 10px; border-radius: 6px; overflow-y: auto; font-family: monospace; font-size: 12px; color: #4ade80; }
         .error { color: #f87171 !important; }
-        .hidden { display: none !important; }
-        
-        .cookie-box { background: #0f172a; padding: 12px 14px; border-radius: 8px; border: 1px solid #f59e0b; margin-bottom: 16px; }
-        .search-box { background: #0f172a; padding: 14px; border-radius: 8px; border: 1px solid #38bdf8; margin-bottom: 16px; }
-        
-        .media-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 12px; margin-top: 14px; max-height: 380px; overflow-y: auto; padding-right: 4px; }
-        .media-card { background: #161f30; border-radius: 8px; overflow: hidden; border: 1px solid #334155; cursor: pointer; transition: transform 0.2s, border-color 0.2s; display: flex; flex-direction: column; position: relative; }
-        .media-card:hover { transform: translateY(-3px); border-color: #38bdf8; }
-        .media-card img { width: 100%; height: 180px; object-fit: cover; background: #0b0f19; }
-        .media-card-body { padding: 8px; display: flex; flex-direction: column; flex: 1; justify-content: space-between; }
-        .media-card-title { font-size: 12px; font-weight: 600; color: #f1f5f9; line-height: 1.3; max-height: 30px; overflow: hidden; }
-        .media-card-sub { font-size: 11px; color: #94a3b8; margin-top: 4px; display: flex; justify-content: space-between; align-items: center; }
-        .type-badge { position: absolute; top: 6px; left: 6px; background: rgba(15,23,42,0.85); backdrop-filter: blur(4px); font-size: 10px; font-weight: 600; padding: 2px 6px; border-radius: 4px; color: #38bdf8; border: 1px solid #334155; }
-
-        /* Modal Dialogs */
-        .modal { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.85); display: flex; justify-content: center; align-items: center; z-index: 1000; padding: 15px; }
-        .modal.hidden { display: none !important; }
-        .modal-content { background: #161f30; width: 100%; max-width: 650px; border-radius: 12px; border: 1px solid #38bdf8; padding: 20px; max-height: 90vh; overflow-y: auto; position: relative; box-shadow: 0 10px 40px rgba(0,0,0,0.8); }
-        .modal-close { position: absolute; top: 12px; right: 14px; font-size: 26px; color: #94a3b8; cursor: pointer; background: transparent; border: none; width: auto; padding: 4px 8px; line-height: 1; }
-        .modal-close:hover { color: #f87171; }
-        
-        .season-tabs { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 8px; margin: 12px 0; border-bottom: 1px solid #334155; }
-        .season-tab { padding: 6px 14px; background: #0f172a; border: 1px solid #334155; border-radius: 6px; color: #cbd5e1; font-size: 12px; cursor: pointer; white-space: nowrap; }
-        .season-tab.active { background: #0284c7; border-color: #38bdf8; color: #fff; font-weight: 600; }
-        .episode-list { display: flex; flex-direction: column; gap: 6px; max-height: 250px; overflow-y: auto; }
-        .episode-item { background: #0f172a; padding: 10px 12px; border-radius: 6px; font-size: 12px; display: flex; justify-content: space-between; align-items: center; border: 1px solid #334155; }
-        .episode-item:hover { border-color: #38bdf8; background: #1a263c; }
-
-        .btn-play { background: #10b981; color: white; border: none; padding: 6px 14px; border-radius: 4px; font-size: 12px; cursor: pointer; font-weight: 600; width: auto; }
-        .btn-play:hover { background: #059669; }
-
-        .checkbox-container { display: flex; align-items: center; gap: 8px; margin-top: 10px; background: #0f172a; padding: 10px; border-radius: 6px; border: 1px solid #334155; }
+        .hidden { display: none; }
+        .auth-toggle { text-align: center; font-size: 13px; margin-top: 14px; color: #38bdf8; cursor: pointer; text-decoration: underline; }
+        .checkbox-container { display: flex; align-items: center; gap: 8px; margin-top: 12px; background: #0f172a; padding: 10px; border-radius: 6px; border: 1px solid #334155; }
         .checkbox-container input { width: 17px; height: 17px; accent-color: #38bdf8; cursor: pointer; }
         .checkbox-container label { margin: 0; cursor: pointer; color: #e2e8f0; font-size: 13px; }
-
+        
+        .cookie-card { background: #0f172a; border: 1px dashed #38bdf8; border-radius: 8px; padding: 12px; margin-bottom: 15px; }
+        .cookie-card summary { cursor: pointer; color: #38bdf8; font-size: 13px; font-weight: 600; outline: none; }
+        .cookie-body { margin-top: 10px; }
+        
         .footer-kill { margin-top: 25px; padding-top: 15px; border-top: 1px dashed #334155; text-align: center; }
         .btn-kill { background: #475569 !important; width: auto; padding: 8px 18px; font-size: 12px; margin: 0; color: #cbd5e1; }
         .btn-kill:hover { background: #dc2626 !important; color: #fff; }
@@ -149,16 +125,22 @@ HTML_UI = """
         <!-- Auth Section -->
         <div id="auth_section">
             <h2 id="auth_title" style="margin-bottom: 18px; text-align: center;">Account Login</h2>
-            <div class="form-group"><label>Username</label><input type="text" id="auth_user" placeholder="Enter username"></div>
-            <div class="form-group"><label>Password</label><input type="password" id="auth_pass" placeholder="Enter password"></div>
+            <div class="form-group">
+                <label>Username</label>
+                <input type="text" id="auth_user" placeholder="Enter username">
+            </div>
+            <div class="form-group">
+                <label>Password</label>
+                <input type="password" id="auth_pass" placeholder="Enter password">
+            </div>
             <button id="auth_btn" onclick="handleAuth()">Login</button>
-            <div style="text-align: center; font-size: 13px; margin-top: 14px; color: #38bdf8; cursor: pointer; text-decoration: underline;" onclick="toggleAuthMode()" id="auth_toggle_text">Don't have an account? Register here</div>
+            <div class="auth-toggle" onclick="toggleAuthMode()" id="auth_toggle_text">Don't have an account? Register here</div>
         </div>
 
         <!-- Dashboard Section -->
         <div id="dashboard_section" class="hidden">
             <div class="top-bar">
-                <h2>⚡ Universal Cloud & Stream Uploader Pro</h2>
+                <h2>⚡ Universal Cloud Uploader Pro</h2>
                 <button class="btn-logout" onclick="logout()">Logout</button>
             </div>
             
@@ -171,83 +153,57 @@ HTML_UI = """
                 <div class="col form-group"><label>Target Channel / Group ID</label><input type="text" id="chat_id" placeholder="@mychannel or -100xxxxxxxxxx"></div>
             </div>
 
-            <!-- Cookie Manager Box -->
-            <div class="cookie-box">
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
-                    <label style="color: #fbbf24; margin: 0; font-size: 13px;">🍪 YouTube & Web Cookies</label>
-                    <span id="cookie_status" style="font-size: 11px; color: #94a3b8;">No cookie uploaded</span>
-                </div>
-                <div class="row" style="align-items: center;">
-                    <input type="file" id="cookie_file_input" accept=".txt" onchange="uploadCookieFile(this)" style="padding: 7px;">
-                    <button type="button" onclick="clearCookie()" class="clear-btn" style="padding: 8px 12px; height: 38px;">Remove</button>
-                </div>
-                <textarea id="cookies_txt" rows="2" style="margin-top: 8px; font-size: 11px;" placeholder="Or paste Netscape format cookies.txt text here directly..."></textarea>
-            </div>
-
-            <!-- Media Search Hub -->
-            <div class="search-box">
-                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-                    <label style="color: #38bdf8; margin:0;">🎬 Movie & Series Search & Online Player</label>
-                    <button id="toggle_results_btn" class="clear-btn hidden" onclick="toggleResultsVisibility()">▲ Hide Results</button>
-                </div>
-                
-                <div class="row" style="margin-bottom: 8px;">
-                    <div style="flex: 2.5;">
-                        <input type="text" id="media_query" placeholder="Type Movie / Series (e.g. Deadpool, Mirzapur, Avatar)..." onkeypress="if(event.key==='Enter') searchMediaCatalog()">
+            <!-- YouTube Cookies Configuration -->
+            <details class="cookie-card">
+                <summary>🍪 YouTube Bot Bypass / Cookies Settings <span id="cookie_badge" style="font-size: 11px; color: #94a3b8;">(Click to expand)</span></summary>
+                <div class="cookie-body">
+                    <p style="font-size: 12px; color: #94a3b8; margin-bottom: 8px;">
+                        Paste Netscape format cookies or select a <code>cookies.txt</code> file to bypass YouTube "Sign-in to confirm you're not a bot" restrictions.
+                    </p>
+                    <input type="file" id="cookie_file_input" accept=".txt" style="margin-bottom: 8px; color: #94a3b8; font-size: 12px;">
+                    <textarea id="cookie_text" rows="3" placeholder="# Netscape HTTP Cookie File&#10;.youtube.com TRUE / TRUE 1750000000 SOCS ..."></textarea>
+                    <div style="display: flex; gap: 8px; margin-top: 8px;">
+                        <button style="padding: 7px; font-size: 12px; background: #0284c7;" onclick="saveCookies()">💾 Save Cookies</button>
+                        <button style="padding: 7px; font-size: 12px; background: #ef4444;" onclick="deleteCookies()">🗑️ Clear Cookies</button>
                     </div>
-                    <button onclick="searchMediaCatalog()" style="width: 100px; padding: 10px; background: #0284c7;">🔍 Search</button>
-                    <button onclick="clearSearch()" class="clear-btn" style="width: auto; padding: 0 10px; height: 38px; color:#f87171; border-color:#f87171;">✕ Clear</button>
                 </div>
-
-                <div class="media-grid hidden" id="media_grid"></div>
-            </div>
+            </details>
 
             <!-- Conversion Options -->
             <div class="row">
                 <div class="col form-group">
-                    <label>Media Mode</label>
+                    <label>Upload Mode / Action</label>
                     <select id="upload_mode" onchange="toggleFormatOptions()">
-                        <option value="original">📦 Original File (Super Fast)</option>
-                        <option value="video">🎥 Scale Video Resolution</option>
-                        <option value="audio">🎵 Extract Audio to MP3</option>
+                        <option value="original">📦 Original File / Native Video</option>
+                        <option value="video">🎥 Convert Video (Resolution Scaling)</option>
+                        <option value="audio">🎵 Convert Audio (Extract to MP3)</option>
                     </select>
                 </div>
                 <div class="col form-group hidden" id="video_quality_group">
-                    <label>Target Resolution</label>
+                    <label>Target Video Resolution</label>
                     <select id="video_quality">
                         <option value="1080">1080p (Full HD)</option>
                         <option value="720">720p (HD)</option>
                         <option value="480">480p (SD)</option>
-                        <option value="360">360p (Low)</option>
+                        <option value="360">360p (Low - Reduced Size)</option>
+                        <option value="260">260p (Ultra Low - Data Saver)</option>
                     </select>
                 </div>
                 <div class="col form-group hidden" id="audio_quality_group">
                     <label>Audio Bitrate</label>
                     <select id="audio_quality">
-                        <option value="320k">320 kbps</option>
-                        <option value="192k">192 kbps</option>
-                        <option value="128k">128 kbps</option>
+                        <option value="320k">320 kbps (Studio Quality)</option>
+                        <option value="256k">256 kbps (High Quality)</option>
+                        <option value="192k">192 kbps (Standard Clear)</option>
+                        <option value="128k">128 kbps (Good Crisp)</option>
+                        <option value="96k">96 kbps (Compact Size)</option>
                     </select>
                 </div>
             </div>
 
-            <div class="row">
-                <div class="col form-group">
-                    <label>Video Watermark (Optional)</label>
-                    <input type="text" id="watermark_text" placeholder="e.g. @MyChannelName">
-                </div>
-                <div class="col form-group">
-                    <label>Inline Button (Optional)</label>
-                    <div class="row">
-                        <input type="text" id="btn_name" placeholder="Label">
-                        <input type="text" id="btn_url" placeholder="URL">
-                    </div>
-                </div>
-            </div>
-
             <div class="form-group">
-                <label>Download URLs / Direct Streams / File Links (One link per line)</label>
-                <textarea id="file_urls" rows="4" placeholder="TeraBox, Google Drive, Mega, YouTube, Direct MP4/MKV, M3U8, APK, ZIP..."></textarea>
+                <label>Download URLs (Supports YouTube, Adult Sites, Direct Links, Drive, Mega)</label>
+                <textarea id="file_urls" rows="4" placeholder="https://www.youtube.com/watch?v=...&#10;https://www.xnxx.com/video-...&#10;https://www.pornhub.com/view_video.php?...&#10;https://drive.google.com/file/d/..."></textarea>
             </div>
 
             <div class="checkbox-container">
@@ -260,6 +216,7 @@ HTML_UI = """
                 <button id="cancelBtn" class="btn-cancel" onclick="cancelCurrentTask()" disabled>🛑 Cancel Task</button>
             </div>
 
+            <!-- Progress Box -->
             <div class="status-box">
                 <div class="progress-title">
                     <span id="task_label">Status: Idle</span>
@@ -270,60 +227,14 @@ HTML_UI = """
                 </div>
                 <div class="log-header">
                     <span>Live Console Output</span>
-                    <button class="clear-btn" onclick="clearLogs()">Clear</button>
+                    <button class="clear-btn" onclick="clearLogs()">Clear Logs</button>
                 </div>
                 <div class="log-box" id="logs"></div>
             </div>
 
+            <!-- Footer Kill Switch -->
             <div class="footer-kill">
                 <button class="btn-kill" onclick="killWorkflow()">⚡ Kill Entire GitHub Actions Workflow</button>
-            </div>
-        </div>
-    </div>
-
-    <!-- Media Detail Modal -->
-    <div id="media_modal" class="modal hidden">
-        <div class="modal-content">
-            <button class="modal-close" onclick="closeModal()">&times;</button>
-            <div style="display:flex; gap:16px;">
-                <img id="modal_poster" src="" style="width:105px; height:155px; border-radius:6px; object-fit:cover; border:1px solid #334155; display:none;">
-                <div style="flex:1;">
-                    <h3 id="modal_title" style="color:#38bdf8; font-size:16px;">Title</h3>
-                    <div id="modal_meta" style="font-size:12px; color:#94a3b8; margin:4px 0;">Year • Type</div>
-                    <div id="modal_desc" style="font-size:11px; color:#cbd5e1; max-height:80px; overflow-y:auto; line-height:1.4;">Description...</div>
-                    <div id="movie_play_btn_box" style="margin-top:12px;" class="hidden">
-                        <button class="btn-play" onclick="playCurrentMovie()" style="padding:8px 18px; font-size:13px;">▶️ Watch Movie Online</button>
-                    </div>
-                </div>
-            </div>
-
-            <div id="series_section" class="hidden" style="margin-top:14px;">
-                <div class="season-tabs" id="season_tabs"></div>
-                <div style="font-size:12px; color:#94a3b8; margin-bottom:6px; font-weight:600;">EPISODES (Click to play):</div>
-                <div class="episode-list" id="episode_list"></div>
-            </div>
-        </div>
-    </div>
-
-    <!-- Theater Mode Online Player Modal -->
-    <div id="player_modal" class="modal hidden" style="z-index: 2000;">
-        <div class="modal-content" style="max-width: 860px; padding: 12px; background: #070a13;">
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; padding-bottom:6px; border-bottom:1px solid #1e293b;">
-                <span id="player_title" style="color:#38bdf8; font-weight:600; font-size:13px;">🎬 Playing Video</span>
-                <div style="display:flex; gap:10px; align-items:center;">
-                    <select id="server_select" onchange="changePlayerServer()" style="padding:4px 8px; font-size:11px; width:auto;">
-                        <option value="vidsrc">Server 1 (VidSrc)</option>
-                        <option value="autoembed">Server 2 (AutoEmbed)</option>
-                        <option value="vidsrc_cc">Server 3 (Fast Mirror)</option>
-                    </select>
-                    <button class="modal-close" onclick="closePlayer()" style="position:static; font-size:22px; padding:0 4px;">&times;</button>
-                </div>
-            </div>
-            <div style="position:relative; padding-top: 56.25%; width: 100%; border-radius:8px; overflow:hidden; background:#000;">
-                <iframe id="video_frame" src="" style="position:absolute; top:0; left:0; width:100%; height:100%; border:none;" allowfullscreen allow="autoplay; encrypted-media"></iframe>
-            </div>
-            <div style="font-size:11px; color:#94a3b8; margin-top:8px; text-align:center;">
-                💡 <b>Tip:</b> মোবাইলে ভিডিওর ওপর লং প্রেস করে সরাসরি ভিডিও লিংক বের করতে পারবেন। অ্যাড পপ-আপ আসলে একবার ব্যাক/কেটে দিন।
             </div>
         </div>
     </div>
@@ -331,8 +242,6 @@ HTML_UI = """
     <script>
         let isLoginMode = true;
         let ws;
-        let currentItem = null;
-        let currentPlayingInfo = null;
 
         function toggleAuthMode() {
             isLoginMode = !isLoginMode;
@@ -343,255 +252,44 @@ HTML_UI = """
 
         function toggleFormatOptions() {
             const mode = document.getElementById('upload_mode').value;
-            document.getElementById('video_quality_group').classList.toggle('hidden', mode !== 'video');
-            document.getElementById('audio_quality_group').classList.toggle('hidden', mode !== 'audio');
-        }
-
-        function toggleResultsVisibility() {
-            const grid = document.getElementById('media_grid');
-            const btn = document.getElementById('toggle_results_btn');
-            grid.classList.toggle('hidden');
-            btn.textContent = grid.classList.contains('hidden') ? '▼ Show Results' : '▲ Hide Results';
-        }
-
-        function clearSearch() {
-            document.getElementById('media_query').value = '';
-            document.getElementById('media_grid').innerHTML = '';
-            document.getElementById('media_grid').classList.add('hidden');
-            document.getElementById('toggle_results_btn').classList.add('hidden');
-        }
-
-        function uploadCookieFile(input) {
-            const file = input.files[0];
-            if(!file) return;
-            const reader = new FileReader();
-            reader.onload = function(e) {
-                const text = e.target.result;
-                document.getElementById('cookies_txt').value = text;
-                document.getElementById('cookie_status').textContent = '🟢 Cookie Loaded (' + text.split('\\n').length + ' lines)';
-                document.getElementById('cookie_status').style.color = '#4ade80';
-                fetch('/api/save-cookie', {
-                    method: 'POST', headers: {'Content-Type': 'application/json'},
-                    body: JSON.stringify({cookies_txt: text})
-                });
-            };
-            reader.readAsText(file);
-        }
-
-        function clearCookie() {
-            document.getElementById('cookies_txt').value = '';
-            document.getElementById('cookie_file_input').value = '';
-            document.getElementById('cookie_status').textContent = 'No cookie uploaded';
-            document.getElementById('cookie_status').style.color = '#94a3b8';
-            fetch('/api/save-cookie', {
-                method: 'POST', headers: {'Content-Type': 'application/json'},
-                body: JSON.stringify({cookies_txt: ''})
-            });
-        }
-
-        // --- Search Catalog ---
-        async function searchMediaCatalog() {
-            const q = document.getElementById('media_query').value.trim();
-            if(!q) return alert("Please enter search term!");
-            const grid = document.getElementById('media_grid');
-            const toggleBtn = document.getElementById('toggle_results_btn');
-            
-            grid.classList.remove('hidden');
-            toggleBtn.classList.remove('hidden');
-            toggleBtn.textContent = '▲ Hide Results';
-            grid.innerHTML = '<div style="font-size:12px; color:#94a3b8; grid-column: 1/-1; text-align:center; padding:15px;">🔍 Searching movie & series catalog...</div>';
-
-            try {
-                const res = await fetch(`/api/search-catalog?query=${encodeURIComponent(q)}`);
-                const items = await res.json();
-                if(!items.length) {
-                    grid.innerHTML = '<div style="font-size:12px; color:#f87171; grid-column: 1/-1; text-align:center; padding:15px;">No titles found!</div>';
-                    return;
-                }
-                grid.innerHTML = '';
-                items.forEach(it => {
-                    const card = document.createElement('div');
-                    card.className = 'media-card';
-                    const posterSrc = it.poster || 'https://via.placeholder.com/200x300?text=No+Poster';
-                    card.innerHTML = `
-                        <div class="type-badge">${it.type === 'series' ? '📺 Series' : '🎬 Movie'}</div>
-                        <img src="${posterSrc}" loading="lazy" onerror="this.src='https://via.placeholder.com/200x300?text=Poster'">
-                        <div class="media-card-body">
-                            <div class="media-card-title">${it.name}</div>
-                            <div class="media-card-sub">
-                                <span>${it.year || ''}</span>
-                                <span style="color:#38bdf8;">Watch ➔</span>
-                            </div>
-                        </div>
-                    `;
-                    card.onclick = () => openMediaModal(it);
-                    grid.appendChild(card);
-                });
-            } catch(e) {
-                grid.innerHTML = '<div style="font-size:12px; color:#f87171; grid-column: 1/-1; text-align:center; padding:15px;">Search failed!</div>';
-            }
-        }
-
-        async function openMediaModal(item) {
-            currentItem = item;
-            document.getElementById('media_modal').classList.remove('hidden');
-            const posterEl = document.getElementById('modal_poster');
-            if (item.poster) {
-                posterEl.src = item.poster;
-                posterEl.style.display = 'block';
+            if (mode === 'audio') {
+                document.getElementById('video_quality_group').classList.add('hidden');
+                document.getElementById('audio_quality_group').classList.remove('hidden');
+            } else if (mode === 'video') {
+                document.getElementById('video_quality_group').classList.remove('hidden');
+                document.getElementById('audio_quality_group').classList.add('hidden');
             } else {
-                posterEl.style.display = 'none';
-            }
-            document.getElementById('modal_title').textContent = item.name;
-            document.getElementById('modal_meta').textContent = `${item.year || ''} • ${item.type === 'series' ? 'TV Series' : 'Movie'}`;
-            document.getElementById('modal_desc').textContent = 'Loading details...';
-
-            if (item.type === 'movie') {
-                document.getElementById('series_section').classList.add('hidden');
-                document.getElementById('movie_play_btn_box').classList.remove('hidden');
-                document.getElementById('modal_desc').textContent = 'Click below to watch this movie online directly.';
-            } else {
-                document.getElementById('movie_play_btn_box').classList.add('hidden');
-                document.getElementById('series_section').classList.remove('hidden');
-                loadSeriesCatalog(item.id);
+                document.getElementById('video_quality_group').classList.add('hidden');
+                document.getElementById('audio_quality_group').classList.add('hidden');
             }
         }
-
-        function playCurrentMovie() {
-            startPlayer({
-                type: 'movie',
-                id: currentItem.id,
-                title: currentItem.name
-            });
-        }
-
-        async function loadSeriesCatalog(imdb_id) {
-            try {
-                const res = await fetch(`/api/series-details?id=${imdb_id}`);
-                const data = await res.json();
-                document.getElementById('modal_desc').textContent = data.description || 'Watch any episode online.';
-
-                const tabs = document.getElementById('season_tabs');
-                tabs.innerHTML = '';
-                const seasons = Object.keys(data.seasons).sort((a,b)=>Number(a)-Number(b));
-                if (!seasons.length) {
-                    tabs.innerHTML = '<span style="font-size:12px; color:#94a3b8;">No seasons found.</span>';
-                    return;
-                }
-
-                seasons.forEach((s, idx) => {
-                    const btn = document.createElement('div');
-                    btn.className = 'season-tab' + (idx === 0 ? ' active' : '');
-                    btn.textContent = `Season ${s}`;
-                    btn.onclick = () => {
-                        document.querySelectorAll('.season-tab').forEach(t => t.classList.remove('active'));
-                        btn.classList.add('active');
-                        renderEpisodes(data.seasons[s], s, imdb_id);
-                    };
-                    tabs.appendChild(btn);
-                });
-
-                renderEpisodes(data.seasons[seasons[0]], seasons[0], imdb_id);
-            } catch(e) {
-                document.getElementById('episode_list').innerHTML = '<div style="font-size:12px; color:#f87171; text-align:center;">Failed to load series details.</div>';
-            }
-        }
-
-        function renderEpisodes(episodes, season, imdb_id) {
-            const list = document.getElementById('episode_list');
-            list.innerHTML = '';
-            
-            episodes.forEach(ep => {
-                const div = document.createElement('div');
-                div.className = 'episode-item';
-                div.innerHTML = `
-                    <span><b>Ep ${ep.episode}:</b> ${ep.title}</span>
-                    <button class="btn-play" onclick="playSeriesEpisode('${imdb_id}', ${season}, ${ep.episode}, '${encodeURIComponent(ep.title)}')">▶️ Play Ep ${ep.episode}</button>
-                `;
-                list.appendChild(div);
-            });
-        }
-
-        function playSeriesEpisode(imdb_id, season, episode, titleEncoded) {
-            const title = decodeURIComponent(titleEncoded);
-            startPlayer({
-                type: 'series',
-                id: imdb_id,
-                season: season,
-                episode: episode,
-                title: `${currentItem.name} S${season}E${episode}: ${title}`
-            });
-        }
-
-        // --- Video Player Controller ---
-        function startPlayer(info) {
-            currentPlayingInfo = info;
-            document.getElementById('player_title').textContent = "🎬 Playing: " + info.title;
-            document.getElementById('player_modal').classList.remove('hidden');
-            changePlayerServer();
-        }
-
-        function changePlayerServer() {
-            if (!currentPlayingInfo) return;
-            const server = document.getElementById('server_select').value;
-            const info = currentPlayingInfo;
-            let streamUrl = "";
-
-            if (info.type === 'movie') {
-                if (server === 'vidsrc') streamUrl = `https://vidsrc.me/embed/movie?imdb=${info.id}`;
-                else if (server === 'autoembed') streamUrl = `https://player.autoembed.cc/embed/movie/${info.id}`;
-                else if (server === 'vidsrc_cc') streamUrl = `https://vidsrc.cc/v2/embed/movie/${info.id}`;
-            } else {
-                if (server === 'vidsrc') streamUrl = `https://vidsrc.me/embed/tv?imdb=${info.id}&season=${info.season}&episode=${info.episode}`;
-                else if (server === 'autoembed') streamUrl = `https://player.autoembed.cc/embed/tv/${info.id}/${info.season}/${info.episode}`;
-                else if (server === 'vidsrc_cc') streamUrl = `https://vidsrc.cc/v2/embed/tv/${info.id}/${info.season}/${info.episode}`;
-            }
-
-            document.getElementById('video_frame').src = streamUrl;
-        }
-
-        function closePlayer() {
-            document.getElementById('video_frame').src = ""; // Audio stops
-            document.getElementById('player_modal').classList.add('hidden');
-        }
-
-        function closeModal() {
-            document.getElementById('media_modal').classList.add('hidden');
-        }
-
-        window.addEventListener('click', function(e) {
-            const m1 = document.getElementById('media_modal');
-            const m2 = document.getElementById('player_modal');
-            if (e.target === m1) closeModal();
-            if (e.target === m2) closePlayer();
-        });
-        window.addEventListener('keydown', function(e) {
-            if (e.key === 'Escape') {
-                closeModal();
-                closePlayer();
-            }
-        });
 
         async function handleAuth() {
             const u = document.getElementById('auth_user').value.trim();
             const p = document.getElementById('auth_pass').value.trim();
-            if(!u || !p) return alert("Fill in username and password!");
+            if(!u || !p) return alert("Please enter both username and password!");
 
-            const res = await fetch(isLoginMode ? "/api/login" : "/api/register", {
-                method: 'POST', headers: {'Content-Type': 'application/json'},
-                body: JSON.stringify({username: u, password: p})
-            });
-            const data = await res.json();
-            if(res.ok) {
-                if(isLoginMode) {
-                    localStorage.setItem('auth_session_user', u);
-                    showDashboard();
+            const endpoint = isLoginMode ? "/api/login" : "/api/register";
+            try {
+                const res = await fetch(endpoint, {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({username: u, password: p})
+                });
+                const data = await res.json();
+                if(res.ok) {
+                    if (isLoginMode) {
+                        localStorage.setItem('auth_session_user', u);
+                        showDashboard();
+                    } else {
+                        alert("Account created successfully! Please login.");
+                        toggleAuthMode();
+                    }
                 } else {
-                    alert("Account created! Please login.");
-                    toggleAuthMode();
+                    alert(data.detail || "Authentication error!");
                 }
-            } else {
-                alert(data.detail || "Authentication error!");
+            } catch(e) {
+                alert("Connection failed: " + e.message);
             }
         }
 
@@ -602,7 +300,64 @@ HTML_UI = """
                 const s = localStorage.getItem(id);
                 if(s) document.getElementById(id).value = s;
             });
+            checkCookieStatus();
+            setupCookieFileWatcher();
             connectWS();
+        }
+
+        function setupCookieFileWatcher() {
+            document.getElementById('cookie_file_input').addEventListener('change', function(e) {
+                const file = e.target.files[0];
+                if (!file) return;
+                const reader = new FileReader();
+                reader.onload = function(evt) {
+                    document.getElementById('cookie_text').value = evt.target.result;
+                };
+                reader.readAsText(file);
+            });
+        }
+
+        async function checkCookieStatus() {
+            try {
+                const res = await fetch('/api/cookie_status');
+                const data = await res.json();
+                const badge = document.getElementById('cookie_badge');
+                if (data.has_cookies) {
+                    badge.innerHTML = "✅ <span style='color: #4ade80;'>Cookies Active (" + data.size + " bytes)</span>";
+                } else {
+                    badge.innerHTML = "⚠️ <span style='color: #f87171;'>No Cookies Found</span>";
+                }
+            } catch(e) {}
+        }
+
+        async function saveCookies() {
+            const cookies = document.getElementById('cookie_text').value.trim();
+            if(!cookies) return alert("Please paste cookie data or choose a file first!");
+            try {
+                const res = await fetch('/api/save_cookies', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({cookies})
+                });
+                const d = await res.json();
+                alert(d.message || "Cookies saved!");
+                checkCookieStatus();
+            } catch(e) {
+                alert("Error saving cookies: " + e.message);
+            }
+        }
+
+        async function deleteCookies() {
+            if(!confirm("Are you sure you want to clear saved cookies?")) return;
+            try {
+                await fetch('/api/delete_cookies', { method: 'POST' });
+                document.getElementById('cookie_text').value = '';
+                document.getElementById('cookie_file_input').value = '';
+                alert("Cookies deleted.");
+                checkCookieStatus();
+            } catch(e) {
+                alert("Error clearing cookies: " + e.message);
+            }
         }
 
         function logout() {
@@ -657,38 +412,36 @@ HTML_UI = """
             const bot_token = document.getElementById('bot_token').value.trim();
             const chat_id = document.getElementById('chat_id').value.trim();
             const file_urls = document.getElementById('file_urls').value.trim();
+            const auto_shutdown = document.getElementById('auto_shutdown').checked;
+            const upload_mode = document.getElementById('upload_mode').value;
+            const video_quality = document.getElementById('video_quality').value;
+            const audio_quality = document.getElementById('audio_quality').value;
 
             if(!api_id || !api_hash || !bot_token || !chat_id || !file_urls) {
-                return alert("Please fill in API ID, Hash, Bot Token, Chat ID, and URLs!");
+                return alert("Please fill in all configuration fields!");
             }
             ['api_id', 'api_hash', 'bot_token', 'chat_id'].forEach(id => localStorage.setItem(id, eval(id)));
 
             const payload = {
-                api_id, api_hash, bot_token, chat_id, file_urls,
-                auto_shutdown: document.getElementById('auto_shutdown').checked,
-                upload_mode: document.getElementById('upload_mode').value,
-                video_quality: document.getElementById('video_quality').value,
-                audio_quality: document.getElementById('audio_quality').value,
-                watermark_text: document.getElementById('watermark_text').value.trim(),
-                btn_name: document.getElementById('btn_name').value.trim(),
-                btn_url: document.getElementById('btn_url').value.trim(),
-                cookies_txt: document.getElementById('cookies_txt').value.trim()
+                api_id, api_hash, bot_token, chat_id, file_urls, auto_shutdown,
+                upload_mode, video_quality, audio_quality
             };
-
             fetch('/api/start', {
-                method: 'POST', credentials: 'omit', headers: {'Content-Type': 'application/json'},
+                method: 'POST', headers: {'Content-Type': 'application/json'},
                 body: JSON.stringify(payload)
             }).then(r => r.json()).then(res => { if(res.error) alert(res.error); });
         }
 
         function cancelCurrentTask() {
-            if (confirm("Cancel current task?")) {
-                fetch('/api/cancel', { method: 'POST' });
+            if (confirm("Are you sure you want to cancel the running task?")) {
+                fetch('/api/cancel', { method: 'POST' }).then(r => r.json()).then(res => {
+                    document.getElementById('cancelBtn').disabled = true;
+                });
             }
         }
 
         function killWorkflow() {
-            if (confirm("Kill entire GitHub Actions runner?")) {
+            if (confirm("Are you sure you want to kill the entire GitHub Actions runner?")) {
                 fetch('/api/kill', { method: 'POST' }).then(() => {
                     alert("Workflow stopped successfully!");
                 });
@@ -707,75 +460,21 @@ HTML_UI = """
 async def index():
     return HTMLResponse(HTML_UI)
 
-# ----------------- APIs -----------------
-
-@app.get("/api/search-catalog")
-async def search_catalog(query: str):
-    results = []
-    headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}
-    for cat in ["movie", "series"]:
-        try:
-            url = f"https://v3-cinemeta.strem.io/catalog/{cat}/top/search={quote(query)}.json"
-            res = cffi_requests.get(url, headers=headers, timeout=6).json()
-            for m in res.get("metas", [])[:6]:
-                results.append({
-                    "id": m.get("id"),
-                    "type": cat,
-                    "name": m.get("name"),
-                    "year": m.get("releaseInfo", ""),
-                    "poster": m.get("poster")
-                })
-        except Exception: pass
-    return results
-
-@app.get("/api/series-details")
-async def series_details(id: str):
-    headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}
-    try:
-        url = f"https://v3-cinemeta.strem.io/meta/series/{id}.json"
-        res = cffi_requests.get(url, headers=headers, timeout=8).json()
-        meta = res.get("meta", {})
-        seasons = {}
-        for vid in meta.get("videos", []):
-            s = str(vid.get("season", 1))
-            e = vid.get("number", 1)
-            t = vid.get("title") or f"Episode {e}"
-            if s not in seasons: seasons[s] = []
-            seasons[s].append({"episode": e, "title": t, "id": vid.get("id")})
-        for s in seasons:
-            seasons[s].sort(key=lambda x: x["episode"])
-        return {
-            "name": meta.get("name"),
-            "description": meta.get("description", ""),
-            "seasons": seasons
-        }
-    except Exception as e:
-        return {"error": str(e), "seasons": {}}
-
-@app.post("/api/save-cookie")
-async def save_cookie(request: Request):
-    data = await request.json()
-    c = data.get("cookies_txt", "")
-    if c.strip():
-        with open(COOKIE_FILE, "w", encoding="utf-8") as f:
-            f.write(c.strip())
-        add_log("🍪 Cookies saved to server.")
-    else:
-        if os.path.exists(COOKIE_FILE): os.remove(COOKIE_FILE)
-        add_log("🍪 Cookies removed.")
-    return {"status": "ok"}
-
 @app.post("/api/register")
 async def register(request: Request):
     data = await request.json()
-    u, p = data.get("username", "").strip(), data.get("password", "").strip()
-    if not u or not p: raise HTTPException(status_code=400, detail="Empty fields!")
+    u = data.get("username", "").strip()
+    p = data.get("password", "").strip()
+    if not u or not p:
+        raise HTTPException(status_code=400, detail="Username and password cannot be empty!")
+    
     conn = sqlite3.connect(DB_FILE)
     c = conn.cursor()
     c.execute("SELECT username FROM users WHERE username = ?", (u,))
     if c.fetchone():
         conn.close()
-        raise HTTPException(status_code=400, detail="Username exists!")
+        raise HTTPException(status_code=400, detail="Username already exists! Please login instead.")
+    
     c.execute("INSERT INTO users VALUES (?, ?)", (u, hash_pw(p)))
     conn.commit()
     conn.close()
@@ -784,14 +483,47 @@ async def register(request: Request):
 @app.post("/api/login")
 async def login(request: Request):
     data = await request.json()
-    u, p = data.get("username", "").strip(), data.get("password", "").strip()
+    u = data.get("username", "").strip()
+    p = data.get("password", "").strip()
+    if not u or not p:
+        raise HTTPException(status_code=400, detail="Username and password cannot be empty!")
+
     conn = sqlite3.connect(DB_FILE)
     c = conn.cursor()
     c.execute("SELECT password_hash FROM users WHERE username = ?", (u,))
     row = c.fetchone()
     conn.close()
-    if not row or row[0] != hash_pw(p):
-        raise HTTPException(status_code=400, detail="Invalid username or password!")
+    
+    if not row:
+        raise HTTPException(status_code=400, detail="User does not exist! Please register first.")
+    
+    if row[0] != hash_pw(p):
+        raise HTTPException(status_code=400, detail="Incorrect password! Please try again.")
+        
+    return {"status": "ok"}
+
+@app.get("/api/cookie_status")
+async def get_cookie_status():
+    exists = os.path.exists(COOKIE_FILE) and os.path.getsize(COOKIE_FILE) > 5
+    size = os.path.getsize(COOKIE_FILE) if exists else 0
+    return {"has_cookies": exists, "size": size}
+
+@app.post("/api/save_cookies")
+async def save_cookies(request: Request):
+    data = await request.json()
+    cookies = data.get("cookies", "").strip()
+    if not cookies:
+        raise HTTPException(status_code=400, detail="Empty cookie data provided.")
+    with open(COOKIE_FILE, "w", encoding="utf-8") as f:
+        f.write(cookies)
+    add_log("🍪 New cookies saved to cookies.txt successfully!")
+    return {"status": "ok", "message": "Cookies saved successfully!"}
+
+@app.post("/api/delete_cookies")
+async def delete_cookies():
+    if os.path.exists(COOKIE_FILE):
+        os.remove(COOKIE_FILE)
+    add_log("🗑️ cookies.txt removed.")
     return {"status": "ok"}
 
 @app.post("/api/cancel")
@@ -801,12 +533,12 @@ async def cancel_task():
     add_log("🛑 Task cancellation requested by user!", True)
     if CURRENT_SUBPROCESS:
         try: CURRENT_SUBPROCESS.kill()
-        except: pass
+        except Exception: pass
     return {"status": "cancelling"}
 
 @app.post("/api/kill")
 async def kill_workflow():
-    add_log("🛑 Workflow terminated by user!", True)
+    add_log("🛑 Entire workflow terminated by user!", True)
     async def shutdown_task():
         await asyncio.sleep(1)
         os._exit(0)
@@ -819,20 +551,31 @@ def is_media_file(filename):
     ext = os.path.splitext(filename)[1].lower()
     return ext in ['.mp4', '.mkv', '.avi', '.mov', '.webm', '.flac', '.mp3', '.m4a', '.wav', '.aac', '.ts']
 
-def get_final_downloaded_file(output_dir):
-    files = glob.glob(os.path.join(output_dir, "*"))
-    valid = [f for f in files if not f.endswith(('.aria2', '.part', '.ytdl')) and os.path.isfile(f) and os.path.getsize(f) > 50*1024]
-    if not valid: return None
-    return max(valid, key=os.path.getsize)
+def extract_filename_from_url_or_headers(url, response_headers=None):
+    filename = None
+    parsed_url = urlparse(url)
+    query_params = parse_qs(parsed_url.query)
+    
+    if 'response-content-disposition' in query_params:
+        disp_str = query_params['response-content-disposition'][0]
+        match = re.search(r'filename\*?=(?:UTF-8\'\')?"?([^";\n]+)"?', disp_str, re.IGNORECASE)
+        if match: filename = unquote(match.group(1))
 
-def is_direct_download_url(url):
-    clean_path = urlparse(url).path.lower()
-    direct_extensions = [
-        '.zip', '.rar', '.7z', '.tar', '.gz', '.bz2', '.xz',
-        '.apk', '.exe', '.msi', '.dmg', '.pkg', '.deb', '.rpm',
-        '.iso', '.bin', '.img', '.pdf', '.epub', '.docx', '.xlsx', '.pptx', '.txt'
-    ]
-    return any(clean_path.endswith(ext) for ext in direct_extensions)
+    if not filename and response_headers:
+        cd = response_headers.get('content-disposition') or response_headers.get('Content-Disposition')
+        if cd:
+            match = re.search(r'filename\*?=(?:UTF-8\'\')?"?([^";\n]+)"?', cd, re.IGNORECASE)
+            if match: filename = unquote(match.group(1))
+
+    if not filename:
+        path_basename = os.path.basename(parsed_url.path)
+        if path_basename and '.' in path_basename:
+            filename = unquote(path_basename)
+
+    if not filename or len(filename) < 3 or '.' not in filename:
+        filename = "Downloaded_Media.mp4"
+
+    return filename.strip('"\':;')
 
 def get_video_metadata(video_path):
     duration, width, height, thumb_path = 0, 1280, 720, None
@@ -862,12 +605,22 @@ def get_media_duration(file_path):
         dur = float(res.stdout.strip())
         if dur > 0: return dur
     except Exception: pass
-    return 0.0
+    try:
+        cmd2 = ["ffprobe", "-v", "error", "-select_streams", "a:0", "-show_entries", "stream=duration", "-of", "default=noprint_wrappers=1:nokey=1", file_path]
+        res2 = subprocess.run(cmd2, stdout=subprocess.PIPE, text=True)
+        return float(res2.stdout.strip())
+    except Exception:
+        return 0.0
 
 async def run_ffmpeg_with_live_progress_async(cmd, total_duration, label):
     global CURRENT_SUBPROCESS, CANCEL_REQUESTED
     full_cmd = list(cmd) + ["-progress", "pipe:1", "-nostats", "-threads", "0"]
-    process = await asyncio.create_subprocess_exec(*full_cmd, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
+    
+    process = await asyncio.create_subprocess_exec(
+        *full_cmd,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.DEVNULL
+    )
     CURRENT_SUBPROCESS = process
     last_pct = 0
 
@@ -878,22 +631,29 @@ async def run_ffmpeg_with_live_progress_async(cmd, total_duration, label):
             break
 
         line_bytes = await process.stdout.readline()
-        if not line_bytes: break
+        if not line_bytes:
+            break
+
         line = line_bytes.decode('utf-8', errors='ignore').strip()
         curr_sec = None
 
         if line.startswith("out_time_us="):
             try: curr_sec = int(line.split("=")[1]) / 1000000.0
-            except: pass
+            except Exception: pass
+        elif line.startswith("out_time_ms="):
+            try: curr_sec = int(line.split("=")[1]) / 1000000.0
+            except Exception: pass
         elif line.startswith("out_time="):
             try:
-                p = line.split("=")[1].strip().split(":")
-                if len(p) == 3: curr_sec = float(p[0]) * 3600 + float(p[1]) * 60 + float(p[2])
-            except: pass
+                t_str = line.split("=")[1].strip()
+                p = t_str.split(":")
+                if len(p) == 3:
+                    curr_sec = float(p[0]) * 3600 + float(p[1]) * 60 + float(p[2])
+            except Exception: pass
 
         if curr_sec is not None and total_duration > 0:
             pct = min((curr_sec / total_duration) * 100.0, 100.0)
-            if pct - last_pct >= 2.0 or pct >= 100.0:
+            if pct - last_pct >= 1.0 or pct >= 100.0:
                 last_pct = pct
                 STATE["percent"] = pct
                 STATE["task_label"] = f"{label}: {pct:.1f}%"
@@ -909,56 +669,64 @@ async def convert_to_mp3(file_path, audio_quality="320k"):
     base_dir = os.path.dirname(file_path)
     base_name = os.path.splitext(os.path.basename(file_path))[0]
     out_mp3 = os.path.join(base_dir, f"{base_name}.mp3")
-    cmd = ["ffmpeg", "-y", "-i", file_path, "-vn", "-c:a", "libmp3lame", "-b:a", audio_quality, out_mp3]
+    
+    cmd = [
+        "ffmpeg", "-y", "-i", file_path, "-vn",
+        "-c:a", "libmp3lame", "-b:a", audio_quality, out_mp3
+    ]
+    
     success = await run_ffmpeg_with_live_progress_async(cmd, total_dur, f"Converting Audio ({audio_quality})")
     if success and os.path.exists(out_mp3) and os.path.getsize(out_mp3) > 1000:
         if file_path != out_mp3 and os.path.exists(file_path):
             try: os.remove(file_path)
             except: pass
+        add_log("✅ Audio conversion completed!")
         return out_mp3
     return file_path
+
+def get_video_compression_profile(target_h):
+    h = int(target_h)
+    if h <= 260:
+        return {"crf": "27", "audio_br": "96k"}
+    elif h <= 360:
+        return {"crf": "26", "audio_br": "112k"}
+    elif h <= 480:
+        return {"crf": "24", "audio_br": "128k"}
+    elif h <= 720:
+        return {"crf": "23", "audio_br": "128k"}
+    else:
+        return {"crf": "22", "audio_br": "160k"}
 
 async def convert_video_resolution(file_path, target_height):
     if not str(target_height).isdigit(): return file_path
     target_h = int(target_height)
-    dur, w, h, _ = get_video_metadata(file_path)
-    add_log(f"🎬 Transcoding video to {target_h}p (Universal YUV420P)...")
+    dur, w, h, thumb = get_video_metadata(file_path)
+    
+    add_log(f"🎬 Transcoding video to {target_h}p (8-bit Universal YUV420P)...")
     total_dur = dur if dur > 0 else get_media_duration(file_path)
     base_dir = os.path.dirname(file_path)
     base_name = os.path.splitext(os.path.basename(file_path))[0]
     out_res = os.path.join(base_dir, f"{base_name}_{target_h}p.mp4")
+    
+    profile = get_video_compression_profile(target_h)
+    
     cmd = [
         "ffmpeg", "-y", "-i", file_path,
         "-vf", f"scale=-2:{target_h}",
-        "-c:v", "libx264", "-crf", "23", "-preset", "veryfast",
+        "-c:v", "libx264", "-crf", profile["crf"], "-preset", "veryfast",
         "-pix_fmt", "yuv420p",
-        "-c:a", "aac", "-b:a", "128k", "-ac", "2",
-        "-movflags", "+faststart", out_res
+        "-c:a", "aac", "-b:a", profile["audio_br"], "-ac", "2",
+        "-movflags", "+faststart",
+        out_res
     ]
+    
     success = await run_ffmpeg_with_live_progress_async(cmd, total_dur, f"Transcoding ({target_h}p)")
     if success and os.path.exists(out_res) and os.path.getsize(out_res) > 1000:
         if os.path.exists(file_path) and file_path != out_res:
             try: os.remove(file_path)
             except: pass
+        add_log(f"✅ Video successfully transcoded to {target_h}p!")
         return out_res
-    return file_path
-
-async def apply_watermark(file_path, text):
-    if not text: return file_path
-    add_log(f"🏷️ Applying Watermark: '{text}'...")
-    dur, _, _, _ = get_video_metadata(file_path)
-    base_dir = os.path.dirname(file_path)
-    out_wm = os.path.join(base_dir, "wm_" + os.path.basename(file_path))
-    vf_filter = f"drawtext=text='{text}':x=w-tw-20:y=h-th-20:fontsize=24:fontcolor=white@0.85:shadowcolor=black@0.6:shadowx=2:shadowy=2"
-    cmd = [
-        "ffmpeg", "-y", "-i", file_path, "-vf", vf_filter,
-        "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-c:a", "copy", out_wm
-    ]
-    success = await run_ffmpeg_with_live_progress_async(cmd, dur, "Adding Watermark")
-    if success and os.path.exists(out_wm) and os.path.getsize(out_wm) > 1000:
-        try: os.remove(file_path)
-        except: pass
-        return out_wm
     return file_path
 
 def modify_file_metadata(file_path):
@@ -969,50 +737,98 @@ def modify_file_metadata(file_path):
             cmd = ["ffmpeg", "-y", "-i", file_path, "-map_metadata", "-1", "-c", "copy", temp_path]
             subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             if os.path.exists(temp_path): os.replace(temp_path, file_path)
+        else:
+            with open(file_path, "ab") as f:
+                f.write(b"\x00")
     except Exception: pass
 
-async def try_cobalt_fallback(url, output_dir):
-    cobalt_instances = ["https://cobalt-api.kwiatekm.tokyo", "https://dl.khann.me/api", "https://api.cobalt.tools"]
-    for api in cobalt_instances:
-        try:
-            res = cffi_requests.post(api, json={"url": url}, headers={"Accept": "application/json"}, timeout=12).json()
-            stream_url = res.get("url")
-            if stream_url:
-                out_name = "stream_media.mp4"
-                cmd = ["aria2c", "-x", "16", "-s", "16", "-d", output_dir, "-o", out_name, stream_url]
-                p = await asyncio.create_subprocess_exec(*cmd, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
-                await p.wait()
-                target = os.path.join(output_dir, out_name)
-                if os.path.exists(target) and os.path.getsize(target) > 50*1024:
-                    return target
-        except Exception: continue
-    return None
+# ----------------- Robust Video Platform & Direct Downloader -----------------
 
-async def download_file_universal(url, output_dir="downloads", cookies_txt=None):
-    global CANCEL_REQUESTED, CURRENT_SUBPROCESS
-    os.makedirs(output_dir, exist_ok=True)
+async def download_with_ytdlp(url, output_dir):
+    """উন্নত yt-dlp ডাউনলোডার যা ইউটিউব, পর্নহাব, xnxx এবং সোশ্যাল ভিডিও ডাউনলোডের জন্য প্রস্তুত।"""
+    global CANCEL_REQUESTED
+    import yt_dlp
     loop = asyncio.get_running_loop()
+    last_p = 0
+    
+    def my_hook(d):
+        nonlocal last_p
+        if CANCEL_REQUESTED:
+            raise Exception("Cancelled by user")
+        if d['status'] == 'downloading':
+            p_str = d.get('_percent_str', '0%').replace('%', '').strip()
+            try: p = float(p_str)
+            except: p = 0.0
+            if p - last_p >= 1.5 or p >= 100:
+                last_p = p
+                STATE["percent"] = p
+                speed = d.get('_speed_str', 'N/A')
+                eta = d.get('_eta_str', 'N/A')
+                STATE["task_label"] = f"Downloading: {p:.1f}% | Speed: {speed} | ETA: {eta}"
+                asyncio.run_coroutine_threadsafe(
+                    broadcast({"type": "progress", "percent": p, "label": STATE["task_label"]}),
+                    loop
+                )
 
-    # ১. মেগা লিঙ্ক
+    ydl_opts = {
+        'outtmpl': os.path.join(output_dir, "%(title).100s.%(ext)s"),
+        'progress_hooks': [my_hook],
+        'format': 'bestvideo[ext=mp4]+bestaudio[ext=m4a]/bestvideo+bestaudio/best',
+        'merge_output_format': 'mp4',
+        'nocheckcertificate': True,
+        'no_warnings': True,
+        'retries': 10,
+        'fragment_retries': 10,
+        'concurrent_fragment_downloads': 4,
+        'quiet': True,
+        'buffersize': 1024 * 1024
+    }
+
+    # কুকি ফাইল সক্রিয় থাকলে তা ইঞ্জিন এ যোগ হবে
+    if os.path.exists(COOKIE_FILE) and os.path.getsize(COOKIE_FILE) > 5:
+        add_log("🍪 Injecting cookies into yt-dlp engine...")
+        ydl_opts['cookiefile'] = COOKIE_FILE
+
+    def run_ytdlp():
+        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+            info = ydl.extract_info(url, download=True)
+            fname = ydl.prepare_filename(info)
+            # যদি ফাইলটি মার্জ হয়ে mp4 হয়ে থাকে
+            base_no_ext = os.path.splitext(fname)[0]
+            if os.path.exists(fname): return fname
+            if os.path.exists(base_no_ext + ".mp4"): return base_no_ext + ".mp4"
+            if os.path.exists(base_no_ext + ".mkv"): return base_no_ext + ".mkv"
+            files = glob.glob(os.path.join(output_dir, "*"))
+            return files[0] if files else None
+
+    return await asyncio.to_thread(run_ytdlp)
+
+async def download_file_with_progress(url, output_dir="downloads"):
+    global CANCEL_REQUESTED
+    os.makedirs(output_dir, exist_ok=True)
+    domain = urlparse(url).netloc.lower()
+    
+    # ১. ক্লাউড সার্ভিস হ্যান্ডলার (Mega, Google Drive, Terabox)
     if "mega.nz" in url or "mega.co.nz" in url:
-        add_log("☁️ Mega.nz detected...")
+        add_log("☁️ Mega.nz link detected...")
         try:
             from mega import Mega
-            return await asyncio.to_thread(Mega().login().download_url, url, dest_path=output_dir)
-        except Exception as e: add_log(f"❌ Mega error: {e}", True)
+            mega = Mega()
+            m = mega.login()
+            return await asyncio.to_thread(m.download_url, url, dest_path=output_dir)
+        except Exception as e: add_log(f"❌ Mega download failed: {e}", True)
 
-    # ২. গুগল ড্রাইভ
     if "drive.google.com" in url:
-        add_log("☁️ Google Drive detected...")
+        add_log("☁️ Google Drive link detected...")
         try:
             import gdown
-            res = await asyncio.to_thread(gdown.download, url, output_dir=output_dir, quiet=False, fuzzy=True)
+            output_file = os.path.join(output_dir, "gdrive_file")
+            res = await asyncio.to_thread(gdown.download, url, output_file, quiet=False, fuzzy=True)
             if res and os.path.exists(res): return res
-        except Exception as e: add_log(f"❌ GDrive error: {e}", True)
+        except Exception as e: add_log(f"❌ GDrive download failed: {e}", True)
 
-    # ৩. তেরাবক্স
     if any(k in url for k in ["terabox", "1024tera", "freeterabox", "teraboxapp"]):
-        add_log("☁️ Terabox processing...")
+        add_log("☁️ Terabox bypass processing...")
         try:
             terabox_api = f"https://terabox-dl.qt-me.workers.dev/api?url={url}"
             res = cffi_requests.get(terabox_api, timeout=20).json()
@@ -1020,105 +836,82 @@ async def download_file_universal(url, output_dir="downloads", cookies_txt=None)
             elif "url" in res: url = res["url"]
         except Exception: pass
 
-    # ৪. ডিরেক্ট ফাইল লিঙ্ক (.zip, .apk, .iso, ইত্যাদি)
-    if is_direct_download_url(url):
-        add_log("📦 Direct Universal File detected. Downloading with Aria2c...")
-        cmd = ["aria2c", "-x", "16", "-s", "16", "--content-disposition=true", "-d", output_dir, url]
-        process = await asyncio.create_subprocess_exec(*cmd, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
-        CURRENT_SUBPROCESS = process
-        await process.wait()
-        CURRENT_SUBPROCESS = None
-        f = get_final_downloaded_file(output_dir)
-        if f: return f
+    # ২. যদি ভিডিও ও স্ট্রিমিং সাইট হয় (YouTube, Adult Sites, Social Media) -> সরাসরি yt-dlp এক্সট্র্যাক্টরে যাবে
+    streaming_platforms = [
+        "youtube.com", "youtu.be", "xnxx.com", "pornhub.com", "xvideos.com", 
+        "redtube.com", "youporn.com", "tiktok.com", "twitter.com", "x.com", 
+        "instagram.com", "facebook.com", "fb.watch", "vimeo.com", "dailymotion.com", "spankbang.com"
+    ]
+    is_streaming_site = any(site in domain or site in url.lower() for site in streaming_platforms)
 
-    # ৫. কুকিজ চেক
-    cookie_file_path = None
-    if cookies_txt and len(cookies_txt.strip()) > 10:
-        cookie_file_path = "runtime_cookies.txt"
-        with open(cookie_file_path, "w", encoding="utf-8") as f:
-            f.write(cookies_txt.strip())
-    elif os.path.exists(COOKIE_FILE) and os.path.getsize(COOKIE_FILE) > 10:
-        cookie_file_path = COOKIE_FILE
+    if is_streaming_site:
+        add_log(f"🎬 Video platform recognized ({domain}). Launching Advanced Extractor...")
+        try:
+            result = await download_with_ytdlp(url, output_dir)
+            if result and os.path.exists(result):
+                return result
+        except Exception as e:
+            add_log(f"⚠️ Primary extractor warning: {e}. Trying direct stream...")
 
-    # ৬. ইউনিভার্সাল স্ট্রিমিং ও ভিডিও ডাউনলোডার (yt-dlp)
-    add_log("📺 Streaming Engine checking URL...")
+    # ৩. ডিরেক্ট স্ট্রিম ডাউনলোড (Curl-cffi Chrome 124 ইম্পার্সোনেশন সহ)
+    headers = {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+        'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+        'Referer': f"https://{domain}/"
+    }
+
     try:
-        import yt_dlp
-        last_p = 0
-        def my_hook(d):
-            nonlocal last_p
-            if CANCEL_REQUESTED: raise Exception("Cancelled")
-            if d['status'] == 'downloading':
-                p_str = d.get('_percent_str', '0%').replace('%', '').strip()
-                try: p = float(p_str)
-                except: p = 0.0
-                if p - last_p >= 2 or p >= 100:
-                    last_p = p
-                    STATE["percent"] = p
-                    STATE["task_label"] = f"Downloading: {p:.1f}% | {d.get('_speed_str', 'N/A')}"
-                    asyncio.run_coroutine_threadsafe(
-                        broadcast({"type": "progress", "percent": p, "label": STATE["task_label"]}), loop
-                    )
+        add_log("🔗 Attempting direct stream download...")
+        def req_download():
+            session = cffi_requests.Session(impersonate="chrome124")
+            try:
+                r = session.get(url, headers=headers, stream=True, allow_redirects=True, timeout=40)
+                r.raise_for_status()
+                ct = r.headers.get('content-type', '').lower()
+                if 'text/html' in ct: raise Exception("HTML Webpage")
+                
+                total = int(r.headers.get('content-length', 0))
+                filename = extract_filename_from_url_or_headers(url, r.headers)
+                file_path = os.path.join(output_dir, filename)
+                dl = 0
+                last_p = 0
+                with open(file_path, 'wb') as f:
+                    for chunk in r.iter_content(chunk_size=2*1024*1024):
+                        if CANCEL_REQUESTED: raise Exception("Cancelled")
+                        if chunk:
+                            dl += len(chunk)
+                            f.write(chunk)
+                            if total:
+                                pct = (dl / total) * 100
+                                if pct - last_p >= 2 or pct >= 100:
+                                    last_p = pct
+                                    STATE["percent"] = pct
+                                    STATE["task_label"] = f"Downloading: {pct:.1f}% ({dl//(1024*1024)}/{total//(1024*1024)} MB)"
+                                    asyncio.run_coroutine_threadsafe(
+                                        broadcast({"type": "progress", "percent": pct, "label": STATE["task_label"]}),
+                                        loop
+                                    )
+                r.close()
+                return file_path
+            finally:
+                session.close()
 
-        ydl_opts = {
-            'outtmpl': os.path.join(output_dir, "%(title).80s.%(ext)s"),
-            'progress_hooks': [my_hook],
-            'format': 'bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best',
-            'concurrent_fragment_downloads': 16,
-            'nocheckcertificate': True,
-            'no_warnings': True,
-            'retries': 5,
-            'extractor_args': {
-                'youtube': {'player_client': ['tv_embedded', 'web_embedded', 'ios', 'android', 'mweb']}
-            },
-            'http_headers': {
-                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36'
-            }
-        }
-        if cookie_file_path and os.path.exists(cookie_file_path):
-            ydl_opts['cookiefile'] = cookie_file_path
-
-        def run_ytdlp():
-            with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-                info = ydl.extract_info(url, download=True)
-                fname = ydl.prepare_filename(info)
-                if os.path.exists(fname): return fname
-                return get_final_downloaded_file(output_dir)
-
-        res = await asyncio.to_thread(run_ytdlp)
+        loop = asyncio.get_running_loop()
+        res = await asyncio.to_thread(req_download)
         if res and os.path.exists(res): return res
-    except Exception as e:
-        add_log(f"ℹ️ Engine note: {e}")
+    except Exception:
+        pass
 
-    # ৭. ইউটিউব ফলব্যাক
-    if "youtube.com" in url or "youtu.be" in url:
-        cobalt_res = await try_cobalt_fallback(url, output_dir)
-        if cobalt_res: return cobalt_res
+    # ৪. ফলব্যাক হিসেবে yt-dlp ট্রাই করা (যদি সাধারণ ডিরেক্ট ডাউনলোডে ফেইল করে)
+    if not is_streaming_site:
+        try:
+            add_log("ℹ️ Trying yt-dlp extractor fallback...")
+            res = await download_with_ytdlp(url, output_dir)
+            if res and os.path.exists(res): return res
+        except Exception as e:
+            add_log(f"❌ Fallback extractor failed: {e}", True)
 
-    # ৮. ডিরেক্ট HLS / M3U8 স্ট্রিম ফলব্যাক
-    if ".m3u8" in url.lower():
-        add_log("🔄 Downloading with FFmpeg native stream grabber...")
-        out_target = os.path.join(output_dir, "Direct_Stream.mp4")
-        cmd_ffmpeg = [
-            "ffmpeg", "-y", "-protocol_whitelist", "file,http,https,tcp,tls,crypto",
-            "-i", url, "-c", "copy", "-bsf:a", "aac_adtstoasc", out_target
-        ]
-        p_ff = await asyncio.create_subprocess_exec(*cmd_ffmpeg, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
-        CURRENT_SUBPROCESS = p_ff
-        await p_ff.wait()
-        CURRENT_SUBPROCESS = None
-        if os.path.exists(out_target) and os.path.getsize(out_target) > 100*1024:
-            return out_target
-
-    # ৯. ইউনিভার্সাল ফলব্যাক (Aria2c)
-    add_log("🌐 Executing Universal Aria2c Engine...")
-    cmd = ["aria2c", "-x", "16", "-s", "16", "--content-disposition=true", "-d", output_dir, url]
-    process = await asyncio.create_subprocess_exec(*cmd, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
-    CURRENT_SUBPROCESS = process
-    await process.wait()
-    CURRENT_SUBPROCESS = None
-
-    return get_final_downloaded_file(output_dir)
+    return None
 
 def process_large_file(file_path, max_size_bytes=2000*1024*1024):
     file_size = os.path.getsize(file_path)
@@ -1128,10 +921,14 @@ def process_large_file(file_path, max_size_bytes=2000*1024*1024):
     file_name = os.path.splitext(os.path.basename(file_path))[0]
     
     if ext in ['.mp4', '.mkv', '.avi', '.mov', '.webm', '.flac']:
-        add_log("✂️ Media > 2GB. Splitting into streamable parts...")
-        dur, _, _, _ = get_video_metadata(file_path)
+        add_log("✂️ File > 2GB. Splitting into streamable parts...")
+        cmd_dur = ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", file_path]
+        res = subprocess.run(cmd_dur, stdout=subprocess.PIPE, text=True)
+        try: total_duration = float(res.stdout.strip())
+        except: total_duration = 0
+
         parts_count = math.ceil(file_size / max_size_bytes)
-        part_duration = dur / parts_count if dur > 0 else 1800
+        part_duration = total_duration / parts_count if total_duration > 0 else 1800
         output_files = []
         for i in range(parts_count):
             if CANCEL_REQUESTED: break
@@ -1144,119 +941,118 @@ def process_large_file(file_path, max_size_bytes=2000*1024*1024):
             if os.path.exists(part_filename): output_files.append(part_filename)
         return output_files, "STREAMABLE_MEDIA"
     else:
-        add_log("📦 Universal File > 2GB. Splitting with 7z...")
+        add_log("📦 File > 2GB. Splitting into 7z archive parts...")
         zip_output = os.path.join(base_dir, f"{file_name}.7z")
-        subprocess.run(["7z", "a", "-v1950m", zip_output, file_path], stdout=subprocess.DEVNULL)
+        subprocess.run(["7z", "a", "-v2g", zip_output, file_path], stdout=subprocess.DEVNULL)
         part_files = sorted(glob.glob(os.path.join(base_dir, f"{file_name}.7z.*")))
         return part_files if part_files else [zip_output], "SPLIT_ZIP"
 
 # ----------------- Background Worker -----------------
 
-async def background_worker(data):
+async def background_worker(api_id, api_hash, bot_token, chat_id, urls, auto_shutdown, upload_mode, video_quality, audio_quality):
     global CANCEL_REQUESTED
     CANCEL_REQUESTED = False
     STATE["is_running"] = True
-    urls = data['urls']
     STATE["total_urls"] = len(urls)
     await broadcast({"type": "status_change", "is_running": True})
 
     try:
         from pyrogram import Client
-        app_tg = Client("bot_session", api_id=int(data['api_id']), api_hash=data['api_hash'], bot_token=data['bot_token'], in_memory=True)
+        app_tg = Client("web_uploader_session", api_id=int(api_id), api_hash=api_hash, bot_token=bot_token, in_memory=True)
         await app_tg.start()
-
-        reply_markup = None
-        if data.get('btn_name') and data.get('btn_url'):
-            reply_markup = InlineKeyboardMarkup([[InlineKeyboardButton(data['btn_name'], url=data['btn_url'])]])
-
+        
         for idx, url in enumerate(urls, 1):
-            if CANCEL_REQUESTED: break
+            if CANCEL_REQUESTED:
+                add_log("🛑 Process cancelled by user!", True)
+                break
+
             STATE["current_url_index"] = idx
             add_log(f"\n==========================================")
-            add_log(f"🔄 Processing [{idx}/{len(urls)}]: {url[:60]}...")
+            add_log(f"🔄 Processing ({idx}/{len(urls)}): {url}")
             add_log(f"==========================================")
+            
+            if idx > 1:
+                add_log("⏳ Cooldown delay (3s)...")
+                await asyncio.sleep(3)
 
             download_dir = f"temp_task_{idx}"
             os.makedirs(download_dir, exist_ok=True)
-
+            
             try:
-                raw_file = await download_file_universal(url, output_dir=download_dir, cookies_txt=data.get('cookies_txt'))
+                raw_file = await download_file_with_progress(url, output_dir=download_dir)
                 if CANCEL_REQUESTED: break
 
-                if not raw_file or not os.path.exists(raw_file):
-                    add_log("❌ Failed to download file from URL! Skipping...", True)
-                    continue
+                if raw_file and os.path.exists(raw_file):
+                    if is_media_file(raw_file):
+                        if upload_mode == "audio":
+                            raw_file = await convert_to_mp3(raw_file, audio_quality)
+                        elif upload_mode == "video" and video_quality != "original":
+                            raw_file = await convert_video_resolution(raw_file, video_quality)
 
-                if is_media_file(raw_file):
-                    if data.get('upload_mode') == "audio":
-                        raw_file = await convert_to_mp3(raw_file, data.get('audio_quality', '320k'))
-                    elif data.get('upload_mode') == "video" and data.get('video_quality') != "original":
-                        raw_file = await convert_video_resolution(raw_file, data.get('video_quality'))
-
-                    if data.get('watermark_text') and data.get('upload_mode') != "audio":
-                        raw_file = await apply_watermark(raw_file, data['watermark_text'])
-
-                    modify_file_metadata(raw_file)
-
-                if CANCEL_REQUESTED: break
-
-                files_to_upload, mode = process_large_file(raw_file)
-
-                for p_idx, f_path in enumerate(files_to_upload, 1):
                     if CANCEL_REQUESTED: break
-                    p_size_mb = os.path.getsize(f_path) / (1024 * 1024)
-                    fname = os.path.basename(f_path)
-                    add_log(f"📤 Uploading [{p_idx}/{len(files_to_upload)}]: {fname}")
 
-                    last_pct = 0
-                    async def progress_cb(current, total):
-                        nonlocal last_pct
-                        pct = (current / total) * 100
-                        if pct - last_pct >= 2 or pct >= 100:
-                            last_pct = pct
-                            STATE["percent"] = pct
-                            STATE["task_label"] = f"Uploading: {pct:.1f}% ({current//(1024*1024)}/{total//(1024*1024)} MB)"
-                            await broadcast({"type": "progress", "percent": pct, "label": STATE["task_label"]})
+                    raw_size_mb = os.path.getsize(raw_file) / (1024 * 1024)
+                    add_log(f"📦 File Ready: {os.path.basename(raw_file)} ({raw_size_mb:.2f} MB)")
+                    
+                    modify_file_metadata(raw_file)
+                    files_to_upload, mode = process_large_file(raw_file)
+                    
+                    for p_idx, f_path in enumerate(files_to_upload, 1):
+                        if CANCEL_REQUESTED: break
 
-                    caption = f"<b>File:</b> <code>{fname}</code>\n<b>Size:</b> {p_size_mb:.2f} MB"
-                    if mode != "SINGLE": caption += f"\n<b>Part:</b> {p_idx}/{len(files_to_upload)}"
+                        p_size_mb = os.path.getsize(f_path) / (1024 * 1024)
+                        fname = os.path.basename(f_path)
+                        add_log(f"📤 Uploading ({p_idx}/{len(files_to_upload)}): {fname}")
+                        
+                        last_pct = 0
+                        async def progress_cb(current, total):
+                            nonlocal last_pct
+                            if CANCEL_REQUESTED: raise Exception("Cancelled by user")
+                            pct = (current / total) * 100
+                            if pct - last_pct >= 2 or pct >= 100:
+                                last_pct = pct
+                                STATE["percent"] = pct
+                                STATE["task_label"] = f"Uploading ({p_idx}/{len(files_to_upload)}): {pct:.1f}% ({current//(1024*1024)}/{total//(1024*1024)} MB)"
+                                await broadcast({"type": "progress", "percent": pct, "label": STATE["task_label"]})
 
-                    ext = os.path.splitext(f_path)[1].lower()
+                        caption = f"<b>File:</b> <code>{fname}</code>\n<b>Size:</b> {p_size_mb:.2f} MB"
+                        if mode != "SINGLE": caption += f"\n<b>Part:</b> {p_idx}/{len(files_to_upload)}"
 
-                    if data.get('upload_mode') == "audio" or ext in ['.mp3', '.flac', '.wav', '.m4a']:
-                        await app_tg.send_audio(
-                            chat_id=data['chat_id'], audio=f_path, caption=caption,
-                            title=os.path.splitext(fname)[0], reply_markup=reply_markup, progress=progress_cb
-                        )
-                    elif ext in ['.mp4', '.mkv', '.webm', '.mov', '.avi']:
-                        duration, width, height, thumb = get_video_metadata(f_path)
-                        await app_tg.send_video(
-                            chat_id=data['chat_id'], video=f_path, caption=caption,
-                            duration=duration, width=width, height=height, thumb=thumb,
-                            supports_streaming=True, reply_markup=reply_markup, progress=progress_cb
-                        )
-                        if thumb and os.path.exists(thumb): os.remove(thumb)
-                    else:
-                        await app_tg.send_document(
-                            chat_id=data['chat_id'], document=f_path, caption=caption,
-                            reply_markup=reply_markup, progress=progress_cb
-                        )
+                        ext = os.path.splitext(f_path)[1].lower()
 
-                    add_log(f"✅ Successfully Uploaded: {fname}")
+                        if upload_mode == "audio" or ext == ".mp3":
+                            await app_tg.send_audio(
+                                chat_id=chat_id, audio=f_path, caption=caption,
+                                title=os.path.splitext(fname)[0], progress=progress_cb
+                            )
+                        elif ext in ['.mp4', '.mkv', '.webm', '.mov', '.avi']:
+                            duration, width, height, thumb = get_video_metadata(f_path)
+                            await app_tg.send_video(
+                                chat_id=chat_id, video=f_path, caption=caption,
+                                duration=duration, width=width, height=height, thumb=thumb,
+                                supports_streaming=True, progress=progress_cb
+                            )
+                            if thumb and os.path.exists(thumb): os.remove(thumb)
+                        else:
+                            await app_tg.send_document(chat_id=chat_id, document=f_path, caption=caption, progress=progress_cb)
 
-            except Exception as e:
-                add_log(f"❌ Task error: {str(e)}", is_error=True)
+                        add_log(f"✅ Upload completed: {fname}")
+                else:
+                    add_log("❌ Failed to download file from URL!", True)
+
+            except Exception as ex:
+                add_log(f"❌ Task stopped/failed: {str(ex)}", is_error=True)
             finally:
                 if os.path.exists(download_dir):
                     shutil.rmtree(download_dir)
-                    add_log("🧹 Cleaned task directory.")
+                    add_log("🧹 Cleaned temporary task directory.")
 
         await app_tg.stop()
         if not CANCEL_REQUESTED:
-            add_log("🎉 All Universal Tasks Completed Successfully!")
+            add_log("🎉 All URLs processed and uploaded successfully!")
 
-    except Exception as ex:
-        add_log(f"❌ Fatal System Error: {str(ex)}", True)
+    except Exception as e:
+        add_log(f"❌ System error: {str(e)}", is_error=True)
     finally:
         STATE["is_running"] = False
         STATE["percent"] = 100.0 if not CANCEL_REQUESTED else 0.0
@@ -1264,21 +1060,35 @@ async def background_worker(data):
         CANCEL_REQUESTED = False
         await broadcast({"type": "status_change", "is_running": False})
 
-        if data.get('auto_shutdown') and not CANCEL_REQUESTED:
+        if auto_shutdown and not CANCEL_REQUESTED:
             add_log("🛑 Auto-shutdown triggered: Workflow stopping in 10s...")
             for _ in range(10): await asyncio.sleep(1)
             os._exit(0)
 
 @app.post("/api/start")
 async def start_task(request: Request):
-    if STATE["is_running"]: return {"error": "A task is already running!"}
+    if STATE["is_running"]:
+        return {"error": "A task is already running! Please wait or cancel it."}
+    
     data = await request.json()
-    raw_segments = re.split(r'[\n,]+', data.get("file_urls", ""))
+    raw_input = data.get("file_urls", "")
+    raw_segments = re.split(r'[\n,]+', raw_input)
     urls = [s.strip() for s in raw_segments if s.strip().startswith('http')]
-    if not urls: return {"error": "No valid URL found!"}
+    
+    if not urls:
+        return {"error": "No valid URL found!"}
 
-    data['urls'] = urls
-    asyncio.create_task(background_worker(data))
+    asyncio.create_task(background_worker(
+        api_id=data['api_id'],
+        api_hash=data['api_hash'],
+        bot_token=data['bot_token'],
+        chat_id=data['chat_id'],
+        urls=urls,
+        auto_shutdown=data.get('auto_shutdown', False),
+        upload_mode=data.get('upload_mode', 'original'),
+        video_quality=data.get('video_quality', 'original'),
+        audio_quality=data.get('audio_quality', '320k')
+    ))
     return {"status": "started"}
 
 @app.websocket("/ws")
@@ -1287,7 +1097,8 @@ async def ws_endpoint(ws: WebSocket):
     active_sockets.add(ws)
     await ws.send_json({"type": "init", "state": STATE})
     try:
-        while True: await ws.receive_text()
+        while True:
+            await ws.receive_text()
     except WebSocketDisconnect:
         active_sockets.discard(ws)
 
