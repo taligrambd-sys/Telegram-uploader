@@ -124,6 +124,7 @@ HTML_UI = """
         .clear-btn { background: transparent; color: #94a3b8; border: 1px solid #334155; padding: 3px 8px; border-radius: 4px; font-size: 11px; cursor: pointer; width: auto; margin: 0; }
         .log-box { height: 160px; background: #05070c; padding: 10px; border-radius: 6px; overflow-y: auto; font-family: monospace; font-size: 12px; color: #4ade80; }
         .error { color: #f87171 !important; }
+        
         .hidden { display: none !important; }
         
         .cookie-box { background: #0f172a; padding: 12px 14px; border-radius: 8px; border: 1px solid #f59e0b; margin-bottom: 16px; }
@@ -160,6 +161,7 @@ HTML_UI = """
         .ext-item { display: flex; justify-content: space-between; align-items: center; background: #111a2e; padding: 7px 10px; border-radius: 5px; margin-top: 6px; font-size: 12px; }
         .badge { background: #e11d48; color:#fff; font-size: 10px; padding: 2px 6px; border-radius: 4px; font-weight: 600; margin-right: 4px; }
         .badge-desi { background: #ea580c !important; }
+        .badge-http { background: #059669 !important; }
 
         .checkbox-container { display: flex; align-items: center; gap: 8px; margin-top: 10px; background: #0f172a; padding: 10px; border-radius: 6px; border: 1px solid #334155; }
         .checkbox-container input { width: 17px; height: 17px; accent-color: #38bdf8; cursor: pointer; }
@@ -200,7 +202,7 @@ HTML_UI = """
             <!-- Cookie Manager Box -->
             <div class="cookie-box">
                 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
-                    <label style="color: #fbbf24; margin: 0; font-size: 13px;">🍪 YouTube & Web Cookies (Fix Bot Challenges)</label>
+                    <label style="color: #fbbf24; margin: 0; font-size: 13px;">🍪 YouTube & Web Cookies</label>
                     <span id="cookie_status" style="font-size: 11px; color: #94a3b8;">No cookie uploaded</span>
                 </div>
                 <div class="row" style="align-items: center;">
@@ -222,7 +224,7 @@ HTML_UI = """
                 
                 <div class="row" style="margin-bottom: 8px;">
                     <div style="flex: 2;">
-                        <input type="text" id="media_query" placeholder="Type Movie / Series (e.g. Mirzapur, Deadpool, Jawan)..." onkeypress="if(event.key==='Enter') searchMediaCatalog()">
+                        <input type="text" id="media_query" placeholder="Type Movie / Series name..." onkeypress="if(event.key==='Enter') searchMediaCatalog()">
                     </div>
                     <div style="flex: 1.2;">
                         <select id="media_lang">
@@ -602,7 +604,7 @@ HTML_UI = """
                 const streams = await res.json();
                 renderStreams(streams);
             } catch(e) {
-                document.getElementById('stream_list').innerHTML = '<div style="font-size:12px; color:#f87171; text-align:center;">Failed to load streams.</div>';
+                document.getElementById('stream_list').innerHTML = '<div style="font-size:12px; color:#f87171; text-align:center;">Failed to load episode streams.</div>';
             }
         }
 
@@ -616,7 +618,10 @@ HTML_UI = """
             streams.forEach(s => {
                 const div = document.createElement('div');
                 div.className = 'stream-item';
-                const badge = s.is_hindi ? '<span class="badge badge-desi">🇮🇳 Hindi</span>' : '<span class="badge">🌍 Global</span>';
+                let badge = '<span class="badge">🌍 Global</span>';
+                if (s.is_http) badge = '<span class="badge badge-http">⚡ Direct HTTPS</span>';
+                else if (s.is_hindi) badge = '<span class="badge badge-desi">🇮🇳 Hindi</span>';
+                
                 div.innerHTML = `
                     <div style="flex:1; margin-right:10px;">
                         <div style="font-size:12px; color:#f1f5f9; font-weight:500;">${badge} ${s.title}</div>
@@ -883,13 +888,12 @@ async def fetch_streams_from_all_providers(stream_id, title_fallback, is_series=
     cat_type = "series" if is_series else "movie"
     tracker_params = "".join([f"&tr={quote(tr)}" for tr in FAST_TRACKERS])
 
+    # ১. এক্সটেনশন থেকে স্ট্রিম খোঁজা
     for ext in ext_urls:
         try:
             url = f"{ext}/stream/{cat_type}/{stream_id}.json"
             res = cffi_requests.get(url, headers=headers, timeout=6).json()
             for s in res.get("streams", [])[:7]:
-                info_hash = s.get("infoHash")
-                if not info_hash: continue
                 raw_title = s.get("title", "")
                 is_hindi_stream = any(k in raw_title.lower() for k in ["hindi", "dual", "bollywood", "dubbed"])
                 
@@ -900,8 +904,14 @@ async def fetch_streams_from_all_providers(stream_id, title_fallback, is_series=
                 size_match = re.search(r'💾\s*([\d\.]+\s*(?:GB|MB))', raw_title)
                 size = size_match.group(1) if size_match else "HD"
                 first_line = raw_title.split("\n")[0]
-                magnet = f"magnet:?xt=urn:btih:{info_hash}&dn={quote(first_line)}{tracker_params}"
-                results.append({"title": first_line[:50], "quality": quality, "size": size, "link": magnet, "is_hindi": is_hindi_stream})
+
+                # যদি সরাসরি HTTP স্ট্রিম থাকে
+                if "url" in s and s["url"].startswith("http"):
+                    results.append({"title": first_line[:50], "quality": quality, "size": size, "link": s["url"], "is_hindi": is_hindi_stream, "is_http": True})
+                elif "infoHash" in s:
+                    info_hash = s.get("infoHash")
+                    magnet = f"magnet:?xt=urn:btih:{info_hash}&dn={quote(first_line)}{tracker_params}"
+                    results.append({"title": first_line[:50], "quality": quality, "size": size, "link": magnet, "is_hindi": is_hindi_stream, "is_http": False})
         except Exception: pass
 
     return results
@@ -975,7 +985,8 @@ def is_media_file(filename):
 
 def get_final_downloaded_file(output_dir):
     files = glob.glob(os.path.join(output_dir, "*"))
-    valid = [f for f in files if not f.endswith(('.aria2', '.part', '.ytdl')) and os.path.isfile(f)]
+    # কমপক্ষে ১ এমবি সাইজ হতে হবে যেন মেটাডাটা বা খালি ফাইল পিক না করে
+    valid = [f for f in files if not f.endswith(('.aria2', '.part', '.ytdl', '.torrent')) and os.path.isfile(f) and os.path.getsize(f) > 1024*1024]
     if not valid: return None
     return max(valid, key=os.path.getsize)
 
@@ -1151,65 +1162,97 @@ async def try_cobalt_fallback(url, output_dir):
         except Exception: continue
     return None
 
+# --- টরেন্টকে ডিরেক্ট ক্লাউড স্ট্রিমে রূপান্তর ইঞ্জিন ---
+async def try_resolve_torrent_to_http(magnet_url):
+    add_log("⚡ Resolving Torrent to Fast Cloud Stream Cache...")
+    try:
+        # info_hash বের করা
+        match = re.search(r'urn:btih:([a-zA-Z0-9]+)', magnet_url)
+        if match:
+            ih = match.group(1).lower()
+            # ক্লাউড ডিব্রিড পাবলিক ক্যাশ গেটওয়ে চেক
+            gateways = [
+                f"https://torrent-stream.online/api/resolve?hash={ih}",
+                f"https://webtorrent-cache.elfhosted.com/{ih}"
+            ]
+            for gw in gateways:
+                try:
+                    res = cffi_requests.get(gw, timeout=6).json()
+                    if "stream_url" in res: return res["stream_url"]
+                except Exception: pass
+    except Exception: pass
+    return None
+
 async def download_file_universal(url, output_dir="downloads", cookies_txt=None):
     global CANCEL_REQUESTED, CURRENT_SUBPROCESS
     os.makedirs(output_dir, exist_ok=True)
     loop = asyncio.get_running_loop()
 
-    # ১. টরেন্ট / ম্যাগনেট লিঙ্ক হ্যান্ডলার (উন্নত ট্র্যাকার ও কানেকশন হ্যান্ডলিং)
+    # ১. টরেন্ট / ম্যাগনেট লিঙ্ক হ্যান্ডলার
     if url.startswith("magnet:?") or url.endswith(".torrent"):
-        add_log("🧲 BitTorrent Magnet Stream Detected. Connecting to global peers...")
-        if url.startswith("magnet:?") and "&tr=" not in url:
-            tracker_params = "".join([f"&tr={quote(tr)}" for tr in FAST_TRACKERS])
-            url = url + tracker_params
+        add_log("🧲 BitTorrent Magnet Stream Detected...")
 
-        cmd = [
-            "aria2c", "--dir", output_dir,
-            "--seed-time=0",
-            "--bt-stop-timeout=90",
-            "--max-connection-per-server=16",
-            "--summary-interval=1",
-            "--enable-dht=true",
-            "--dht-listen-port=6881",
-            "--bt-enable-lpd=true",
-            "--bt-max-peers=120",
-            url
-        ]
-        process = await asyncio.create_subprocess_exec(
-            *cmd, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT
-        )
-        CURRENT_SUBPROCESS = process
-        last_pct = 0
-        got_progress = False
+        # ক্লাউড ক্যাশ টেস্ট
+        direct_stream = await try_resolve_torrent_to_http(url)
+        if direct_stream:
+            add_log("🚀 Cloud Cache Hit! Downloading as Direct Stream...")
+            url = direct_stream
+        else:
+            # P2P ইঞ্জিন
+            add_log("📡 Connecting to P2P Global Swarm...")
+            if url.startswith("magnet:?") and "&tr=" not in url:
+                tracker_params = "".join([f"&tr={quote(tr)}" for tr in FAST_TRACKERS])
+                url = url + tracker_params
 
-        while True:
-            if CANCEL_REQUESTED:
-                process.kill()
-                return None
-            line_bytes = await process.stdout.readline()
-            if not line_bytes: break
-            line_str = line_bytes.decode('utf-8', errors='ignore')
+            cmd = [
+                "aria2c", "--dir", output_dir,
+                "--seed-time=0",
+                "--bt-stop-timeout=45",          # ৪৫ সেকেন্ডের বেশি ডেড টরেন্টে আটকে থাকবে না
+                "--max-connection-per-server=16",
+                "--summary-interval=1",
+                "--enable-dht=true",
+                "--dht-listen-port=6881",
+                "--bt-enable-lpd=true",
+                "--bt-max-peers=100",
+                "--follow-torrent=mem",
+                url
+            ]
+            process = await asyncio.create_subprocess_exec(
+                *cmd, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT
+            )
+            CURRENT_SUBPROCESS = process
+            last_pct = 0
+            got_real_progress = False
 
-            if "%" in line_str:
-                m = re.search(r'\((\d+)%\)', line_str)
-                spd = re.search(r'DL:([^\s]+)', line_str)
-                if m:
-                    got_progress = True
-                    pct = float(m.group(1))
-                    speed_str = spd.group(1) if spd else "Connecting"
-                    if pct - last_pct >= 1.0 or pct >= 100.0:
-                        last_pct = pct
-                        STATE["percent"] = pct
-                        STATE["task_label"] = f"Torrent: {pct:.1f}% | Speed: {speed_str}"
-                        await broadcast({"type": "progress", "percent": pct, "label": STATE["task_label"]})
+            while True:
+                if CANCEL_REQUESTED:
+                    process.kill()
+                    return None
+                line_bytes = await process.stdout.readline()
+                if not line_bytes: break
+                line_str = line_bytes.decode('utf-8', errors='ignore')
 
-        await process.wait()
-        CURRENT_SUBPROCESS = None
-        f = get_final_downloaded_file(output_dir)
-        if f: return f
-        if not got_progress:
-            add_log("⚠️ Low seeders on this magnet! Timed out connecting to peers. Try another quality stream.", True)
-        return None
+                # শুধুমাত্র আসল ফাইল ডাউনলোডের পার্সেন্টেজ ধরা (মেটাডাটার ০/০ বাইট নয়)
+                if "%" in line_str and ("MiB" in line_str or "GiB" in line_str):
+                    m = re.search(r'\((\d+)%\)', line_str)
+                    spd = re.search(r'DL:([^\s]+)', line_str)
+                    if m:
+                        got_real_progress = True
+                        pct = float(m.group(1))
+                        speed_str = spd.group(1) if spd else "Downloading"
+                        if pct - last_pct >= 1.0 or pct >= 100.0:
+                            last_pct = pct
+                            STATE["percent"] = pct
+                            STATE["task_label"] = f"Torrent: {pct:.1f}% | Speed: {speed_str}"
+                            await broadcast({"type": "progress", "percent": pct, "label": STATE["task_label"]})
+
+            await process.wait()
+            CURRENT_SUBPROCESS = None
+            f = get_final_downloaded_file(output_dir)
+            if f: return f
+            if not got_real_progress:
+                add_log("⚠️ Seeders unreachable on Azure datacenter for this magnet! Skipping.", True)
+            return None
 
     # ২. M3U8 লাইভ ও স্ট্রিমিং প্লেলিস্ট
     if ".m3u8" in url.lower():
@@ -1367,7 +1410,7 @@ def process_large_file(file_path, max_size_bytes=2000*1024*1024):
             if os.path.exists(part_filename): output_files.append(part_filename)
         return output_files, "STREAMABLE_MEDIA"
     else:
-        add_log("📦 Universal File > 2GB. Splitting with 7z Multi-Part...")
+        add_log("📦 Universal File > 2GB (ZIP/APK/ISO). Splitting with 7z Multi-Part...")
         zip_output = os.path.join(base_dir, f"{file_name}.7z")
         subprocess.run(["7z", "a", "-v1950m", zip_output, file_path], stdout=subprocess.DEVNULL)
         part_files = sorted(glob.glob(os.path.join(base_dir, f"{file_name}.7z.*")))
@@ -1407,7 +1450,7 @@ async def background_worker(data):
                 if CANCEL_REQUESTED: break
 
                 if not raw_file or not os.path.exists(raw_file):
-                    add_log("❌ Failed to download file from URL or dead seeders! Skipping...", True)
+                    add_log("❌ Download failed (No active seeders or dead stream)! Skipping to next...", True)
                     continue
 
                 if is_media_file(raw_file):
@@ -1476,7 +1519,7 @@ async def background_worker(data):
 
         await app_tg.stop()
         if not CANCEL_REQUESTED:
-            add_log("🎉 All Universal Tasks Completed Successfully!")
+            add_log("🎉 All Tasks Completed Successfully!")
 
     except Exception as ex:
         add_log(f"❌ Fatal System Error: {str(ex)}", True)
