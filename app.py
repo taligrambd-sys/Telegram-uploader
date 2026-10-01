@@ -118,6 +118,7 @@ HTML_UI = """
         .media-card-sub { font-size: 11px; color: #94a3b8; margin-top: 4px; display: flex; justify-content: space-between; align-items: center; }
         .type-badge { position: absolute; top: 6px; left: 6px; background: rgba(15,23,42,0.85); backdrop-filter: blur(4px); font-size: 10px; font-weight: 600; padding: 2px 6px; border-radius: 4px; color: #38bdf8; border: 1px solid #334155; }
 
+        /* Modal Dialogs */
         .modal { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.85); display: flex; justify-content: center; align-items: center; z-index: 1000; padding: 15px; }
         .modal.hidden { display: none !important; }
         .modal-content { background: #161f30; width: 100%; max-width: 650px; border-radius: 12px; border: 1px solid #38bdf8; padding: 20px; max-height: 90vh; overflow-y: auto; position: relative; box-shadow: 0 10px 40px rgba(0,0,0,0.8); }
@@ -127,17 +128,12 @@ HTML_UI = """
         .season-tabs { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 8px; margin: 12px 0; border-bottom: 1px solid #334155; }
         .season-tab { padding: 6px 14px; background: #0f172a; border: 1px solid #334155; border-radius: 6px; color: #cbd5e1; font-size: 12px; cursor: pointer; white-space: nowrap; }
         .season-tab.active { background: #0284c7; border-color: #38bdf8; color: #fff; font-weight: 600; }
-        .episode-list { display: flex; flex-direction: column; gap: 6px; max-height: 220px; overflow-y: auto; }
-        .episode-item { background: #0f172a; padding: 8px 12px; border-radius: 6px; font-size: 12px; cursor: pointer; display: flex; justify-content: space-between; align-items: center; border: 1px solid #334155; }
+        .episode-list { display: flex; flex-direction: column; gap: 6px; max-height: 250px; overflow-y: auto; }
+        .episode-item { background: #0f172a; padding: 10px 12px; border-radius: 6px; font-size: 12px; display: flex; justify-content: space-between; align-items: center; border: 1px solid #334155; }
         .episode-item:hover { border-color: #38bdf8; background: #1a263c; }
-        .episode-item.active { border-color: #38bdf8; background: #1e293b; }
-        .stream-list { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; max-height: 240px; overflow-y: auto; }
-        .stream-item { background: #0d1527; padding: 10px 12px; border-radius: 6px; display: flex; justify-content: space-between; align-items: center; border: 1px solid #1e293b; }
-        .search-add-btn { background: #10b981; color: #fff; border: none; padding: 6px 12px; border-radius: 4px; font-size: 12px; cursor: pointer; width: auto; white-space: nowrap; }
-        .search-add-btn:hover { background: #059669; }
 
-        .badge-http { background: #059669 !important; color:#fff; font-size: 10px; padding: 2px 6px; border-radius: 4px; font-weight: 600; margin-right: 4px; }
-        .badge-hls { background: #8b5cf6 !important; color:#fff; font-size: 10px; padding: 2px 6px; border-radius: 4px; font-weight: 600; margin-right: 4px; }
+        .btn-play { background: #10b981; color: white; border: none; padding: 6px 14px; border-radius: 4px; font-size: 12px; cursor: pointer; font-weight: 600; width: auto; }
+        .btn-play:hover { background: #059669; }
 
         .checkbox-container { display: flex; align-items: center; gap: 8px; margin-top: 10px; background: #0f172a; padding: 10px; border-radius: 6px; border: 1px solid #334155; }
         .checkbox-container input { width: 17px; height: 17px; accent-color: #38bdf8; cursor: pointer; }
@@ -188,16 +184,16 @@ HTML_UI = """
                 <textarea id="cookies_txt" rows="2" style="margin-top: 8px; font-size: 11px;" placeholder="Or paste Netscape format cookies.txt text here directly..."></textarea>
             </div>
 
-            <!-- Media Search Hub (Cloudstream Direct HTTPS Streaming Engine) -->
+            <!-- Media Search Hub -->
             <div class="search-box">
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-                    <label style="color: #38bdf8; margin:0;">🎬 Cloudstream Movie & Series Search (Direct HTTPS Streams)</label>
+                    <label style="color: #38bdf8; margin:0;">🎬 Movie & Series Search & Online Player</label>
                     <button id="toggle_results_btn" class="clear-btn hidden" onclick="toggleResultsVisibility()">▲ Hide Results</button>
                 </div>
                 
                 <div class="row" style="margin-bottom: 8px;">
                     <div style="flex: 2.5;">
-                        <input type="text" id="media_query" placeholder="Type Movie / Series (e.g. Mirzapur, Deadpool, Jawan)..." onkeypress="if(event.key==='Enter') searchMediaCatalog()">
+                        <input type="text" id="media_query" placeholder="Type Movie / Series (e.g. Deadpool, Mirzapur, Avatar)..." onkeypress="if(event.key==='Enter') searchMediaCatalog()">
                     </div>
                     <button onclick="searchMediaCatalog()" style="width: 100px; padding: 10px; background: #0284c7;">🔍 Search</button>
                     <button onclick="clearSearch()" class="clear-btn" style="width: auto; padding: 0 10px; height: 38px; color:#f87171; border-color:#f87171;">✕ Clear</button>
@@ -206,7 +202,7 @@ HTML_UI = """
                 <div class="media-grid hidden" id="media_grid"></div>
             </div>
 
-            <!-- Options -->
+            <!-- Conversion Options -->
             <div class="row">
                 <div class="col form-group">
                     <label>Media Mode</label>
@@ -250,8 +246,8 @@ HTML_UI = """
             </div>
 
             <div class="form-group">
-                <label>Download URLs / Direct HTTPS / M3U8 Streaming Links (One link per line)</label>
-                <textarea id="file_urls" rows="4" placeholder="Direct HTTPS Video, M3U8 Streams, YouTube, APK, ZIP, Mega, Google Drive..."></textarea>
+                <label>Download URLs / Direct Streams / File Links (One link per line)</label>
+                <textarea id="file_urls" rows="4" placeholder="TeraBox, Google Drive, Mega, YouTube, Direct MP4/MKV, M3U8, APK, ZIP..."></textarea>
             </div>
 
             <div class="checkbox-container">
@@ -285,30 +281,49 @@ HTML_UI = """
         </div>
     </div>
 
-    <!-- Details Modal -->
+    <!-- Media Detail Modal -->
     <div id="media_modal" class="modal hidden">
         <div class="modal-content">
             <button class="modal-close" onclick="closeModal()">&times;</button>
             <div style="display:flex; gap:16px;">
-                <img id="modal_poster" src="" style="width:100px; height:145px; border-radius:6px; object-fit:cover; border:1px solid #334155; display:none;">
+                <img id="modal_poster" src="" style="width:105px; height:155px; border-radius:6px; object-fit:cover; border:1px solid #334155; display:none;">
                 <div style="flex:1;">
                     <h3 id="modal_title" style="color:#38bdf8; font-size:16px;">Title</h3>
                     <div id="modal_meta" style="font-size:12px; color:#94a3b8; margin:4px 0;">Year • Type</div>
                     <div id="modal_desc" style="font-size:11px; color:#cbd5e1; max-height:80px; overflow-y:auto; line-height:1.4;">Description...</div>
+                    <div id="movie_play_btn_box" style="margin-top:12px;" class="hidden">
+                        <button class="btn-play" onclick="playCurrentMovie()" style="padding:8px 18px; font-size:13px;">▶️ Watch Movie Online</button>
+                    </div>
                 </div>
             </div>
 
-            <div id="series_section" class="hidden">
+            <div id="series_section" class="hidden" style="margin-top:14px;">
                 <div class="season-tabs" id="season_tabs"></div>
-                <div style="font-size:12px; color:#94a3b8; margin-bottom:6px; font-weight:600;">EPISODES (Click to load direct streaming servers):</div>
+                <div style="font-size:12px; color:#94a3b8; margin-bottom:6px; font-weight:600;">EPISODES (Click to play):</div>
                 <div class="episode-list" id="episode_list"></div>
             </div>
+        </div>
+    </div>
 
-            <div style="margin-top:14px;">
-                <div style="font-size:12px; color:#38bdf8; font-weight:600;" id="stream_header">Available Direct Streaming Servers:</div>
-                <div class="stream-list" id="stream_list">
-                    <div style="font-size:12px; color:#94a3b8; text-align:center; padding:10px;">Select an episode to load streaming links...</div>
+    <!-- Theater Mode Online Player Modal -->
+    <div id="player_modal" class="modal hidden" style="z-index: 2000;">
+        <div class="modal-content" style="max-width: 860px; padding: 12px; background: #070a13;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; padding-bottom:6px; border-bottom:1px solid #1e293b;">
+                <span id="player_title" style="color:#38bdf8; font-weight:600; font-size:13px;">🎬 Playing Video</span>
+                <div style="display:flex; gap:10px; align-items:center;">
+                    <select id="server_select" onchange="changePlayerServer()" style="padding:4px 8px; font-size:11px; width:auto;">
+                        <option value="vidsrc">Server 1 (VidSrc)</option>
+                        <option value="autoembed">Server 2 (AutoEmbed)</option>
+                        <option value="vidsrc_cc">Server 3 (Fast Mirror)</option>
+                    </select>
+                    <button class="modal-close" onclick="closePlayer()" style="position:static; font-size:22px; padding:0 4px;">&times;</button>
                 </div>
+            </div>
+            <div style="position:relative; padding-top: 56.25%; width: 100%; border-radius:8px; overflow:hidden; background:#000;">
+                <iframe id="video_frame" src="" style="position:absolute; top:0; left:0; width:100%; height:100%; border:none;" allowfullscreen allow="autoplay; encrypted-media"></iframe>
+            </div>
+            <div style="font-size:11px; color:#94a3b8; margin-top:8px; text-align:center;">
+                💡 <b>Tip:</b> মোবাইলে ভিডিওর ওপর লং প্রেস করে সরাসরি ভিডিও লিংক বের করতে পারবেন। অ্যাড পপ-আপ আসলে একবার ব্যাক/কেটে দিন।
             </div>
         </div>
     </div>
@@ -316,7 +331,8 @@ HTML_UI = """
     <script>
         let isLoginMode = true;
         let ws;
-        let currentSeriesData = null;
+        let currentItem = null;
+        let currentPlayingInfo = null;
 
         function toggleAuthMode() {
             isLoginMode = !isLoginMode;
@@ -373,6 +389,7 @@ HTML_UI = """
             });
         }
 
+        // --- Search Catalog ---
         async function searchMediaCatalog() {
             const q = document.getElementById('media_query').value.trim();
             if(!q) return alert("Please enter search term!");
@@ -403,7 +420,7 @@ HTML_UI = """
                             <div class="media-card-title">${it.name}</div>
                             <div class="media-card-sub">
                                 <span>${it.year || ''}</span>
-                                <span style="color:#38bdf8;">Browse ➔</span>
+                                <span style="color:#38bdf8;">Watch ➔</span>
                             </div>
                         </div>
                     `;
@@ -416,6 +433,7 @@ HTML_UI = """
         }
 
         async function openMediaModal(item) {
+            currentItem = item;
             document.getElementById('media_modal').classList.remove('hidden');
             const posterEl = document.getElementById('modal_poster');
             if (item.poster) {
@@ -427,34 +445,31 @@ HTML_UI = """
             document.getElementById('modal_title').textContent = item.name;
             document.getElementById('modal_meta').textContent = `${item.year || ''} • ${item.type === 'series' ? 'TV Series' : 'Movie'}`;
             document.getElementById('modal_desc').textContent = 'Loading details...';
-            document.getElementById('stream_list').innerHTML = '<div style="font-size:12px; color:#94a3b8; text-align:center; padding:10px;">⏳ Resolving direct HTTPS streams...</div>';
 
             if (item.type === 'movie') {
                 document.getElementById('series_section').classList.add('hidden');
-                document.getElementById('stream_header').textContent = `Direct HTTPS Streaming Servers for "${item.name}":`;
-                loadMovieStreams(item.id, item.name);
+                document.getElementById('movie_play_btn_box').classList.remove('hidden');
+                document.getElementById('modal_desc').textContent = 'Click below to watch this movie online directly.';
             } else {
+                document.getElementById('movie_play_btn_box').classList.add('hidden');
                 document.getElementById('series_section').classList.remove('hidden');
                 loadSeriesCatalog(item.id);
             }
         }
 
-        async function loadMovieStreams(imdb_id, title) {
-            try {
-                const res = await fetch(`/api/direct-streams?id=${imdb_id}&type=movie&title=${encodeURIComponent(title)}`);
-                const streams = await res.json();
-                renderStreams(streams);
-            } catch(e) {
-                document.getElementById('stream_list').innerHTML = '<div style="font-size:12px; color:#f87171; text-align:center;">Failed to resolve direct streams.</div>';
-            }
+        function playCurrentMovie() {
+            startPlayer({
+                type: 'movie',
+                id: currentItem.id,
+                title: currentItem.name
+            });
         }
 
         async function loadSeriesCatalog(imdb_id) {
             try {
                 const res = await fetch(`/api/series-details?id=${imdb_id}`);
                 const data = await res.json();
-                currentSeriesData = data;
-                document.getElementById('modal_desc').textContent = data.description || 'No description available.';
+                document.getElementById('modal_desc').textContent = data.description || 'Watch any episode online.';
 
                 const tabs = document.getElementById('season_tabs');
                 tabs.innerHTML = '';
@@ -471,71 +486,73 @@ HTML_UI = """
                     btn.onclick = () => {
                         document.querySelectorAll('.season-tab').forEach(t => t.classList.remove('active'));
                         btn.classList.add('active');
-                        renderEpisodes(s, imdb_id);
+                        renderEpisodes(data.seasons[s], s, imdb_id);
                     };
                     tabs.appendChild(btn);
                 });
 
-                renderEpisodes(seasons[0], imdb_id);
+                renderEpisodes(data.seasons[seasons[0]], seasons[0], imdb_id);
             } catch(e) {
-                document.getElementById('stream_list').innerHTML = '<div style="font-size:12px; color:#f87171; text-align:center;">Failed to load series details.</div>';
+                document.getElementById('episode_list').innerHTML = '<div style="font-size:12px; color:#f87171; text-align:center;">Failed to load series details.</div>';
             }
         }
 
-        function renderEpisodes(season, imdb_id) {
+        function renderEpisodes(episodes, season, imdb_id) {
             const list = document.getElementById('episode_list');
             list.innerHTML = '';
-            const episodes = currentSeriesData.seasons[season] || [];
             
-            episodes.forEach((ep, idx) => {
+            episodes.forEach(ep => {
                 const div = document.createElement('div');
                 div.className = 'episode-item';
                 div.innerHTML = `
                     <span><b>Ep ${ep.episode}:</b> ${ep.title}</span>
-                    <span style="color:#38bdf8; font-size:11px;">Select ➔</span>
+                    <button class="btn-play" onclick="playSeriesEpisode('${imdb_id}', ${season}, ${ep.episode}, '${encodeURIComponent(ep.title)}')">▶️ Play Ep ${ep.episode}</button>
                 `;
-                div.onclick = () => {
-                    document.querySelectorAll('.episode-item').forEach(e => e.classList.remove('active'));
-                    div.classList.add('active');
-                    loadEpisodeStreams(imdb_id, season, ep.episode);
-                };
                 list.appendChild(div);
-                if (idx === 0) div.click();
             });
         }
 
-        async function loadEpisodeStreams(imdb_id, season, episode) {
-            document.getElementById('stream_header').textContent = `Streams for Season ${season} - Episode ${episode}:`;
-            document.getElementById('stream_list').innerHTML = '<div style="font-size:12px; color:#94a3b8; text-align:center; padding:10px;">⏳ Resolving direct streams for S'+season+'E'+episode+'...</div>';
-            try {
-                const res = await fetch(`/api/direct-streams?id=${imdb_id}&type=series&season=${season}&episode=${episode}`);
-                const streams = await res.json();
-                renderStreams(streams);
-            } catch(e) {
-                document.getElementById('stream_list').innerHTML = '<div style="font-size:12px; color:#f87171; text-align:center;">Failed to load episode streams.</div>';
-            }
+        function playSeriesEpisode(imdb_id, season, episode, titleEncoded) {
+            const title = decodeURIComponent(titleEncoded);
+            startPlayer({
+                type: 'series',
+                id: imdb_id,
+                season: season,
+                episode: episode,
+                title: `${currentItem.name} S${season}E${episode}: ${title}`
+            });
         }
 
-        function renderStreams(streams) {
-            const box = document.getElementById('stream_list');
-            box.innerHTML = '';
-            if (!streams.length) {
-                box.innerHTML = '<div style="font-size:12px; color:#f87171; text-align:center; padding:10px;">No direct streaming servers available.</div>';
-                return;
+        // --- Video Player Controller ---
+        function startPlayer(info) {
+            currentPlayingInfo = info;
+            document.getElementById('player_title').textContent = "🎬 Playing: " + info.title;
+            document.getElementById('player_modal').classList.remove('hidden');
+            changePlayerServer();
+        }
+
+        function changePlayerServer() {
+            if (!currentPlayingInfo) return;
+            const server = document.getElementById('server_select').value;
+            const info = currentPlayingInfo;
+            let streamUrl = "";
+
+            if (info.type === 'movie') {
+                if (server === 'vidsrc') streamUrl = `https://vidsrc.me/embed/movie?imdb=${info.id}`;
+                else if (server === 'autoembed') streamUrl = `https://player.autoembed.cc/embed/movie/${info.id}`;
+                else if (server === 'vidsrc_cc') streamUrl = `https://vidsrc.cc/v2/embed/movie/${info.id}`;
+            } else {
+                if (server === 'vidsrc') streamUrl = `https://vidsrc.me/embed/tv?imdb=${info.id}&season=${info.season}&episode=${info.episode}`;
+                else if (server === 'autoembed') streamUrl = `https://player.autoembed.cc/embed/tv/${info.id}/${info.season}/${info.episode}`;
+                else if (server === 'vidsrc_cc') streamUrl = `https://vidsrc.cc/v2/embed/tv/${info.id}/${info.season}/${info.episode}`;
             }
-            streams.forEach(s => {
-                const div = document.createElement('div');
-                div.className = 'stream-item';
-                const badge = s.is_hls ? '<span class="badge-hls">🟣 HLS M3U8</span>' : '<span class="badge-http">🟢 Direct HTTPS</span>';
-                div.innerHTML = `
-                    <div style="flex:1; margin-right:10px;">
-                        <div style="font-size:12px; color:#f1f5f9; font-weight:500;">${badge} ${s.name}</div>
-                        <div style="font-size:11px; color:#94a3b8; margin-top:2px;">⚡ ${s.quality} • High-Speed Server</div>
-                    </div>
-                    <button class="search-add-btn" onclick="addUrlToQueue('${encodeURIComponent(s.url)}')">➕ Add Link</button>
-                `;
-                box.appendChild(div);
-            });
+
+            document.getElementById('video_frame').src = streamUrl;
+        }
+
+        function closePlayer() {
+            document.getElementById('video_frame').src = ""; // Audio stops
+            document.getElementById('player_modal').classList.add('hidden');
         }
 
         function closeModal() {
@@ -543,23 +560,17 @@ HTML_UI = """
         }
 
         window.addEventListener('click', function(e) {
-            const m = document.getElementById('media_modal');
-            if (e.target === m) closeModal();
+            const m1 = document.getElementById('media_modal');
+            const m2 = document.getElementById('player_modal');
+            if (e.target === m1) closeModal();
+            if (e.target === m2) closePlayer();
         });
         window.addEventListener('keydown', function(e) {
-            if (e.key === 'Escape') closeModal();
+            if (e.key === 'Escape') {
+                closeModal();
+                closePlayer();
+            }
         });
-
-        function addUrlToQueue(encodedLink) {
-            const link = decodeURIComponent(encodedLink);
-            const textarea = document.getElementById('file_urls');
-            textarea.value = textarea.value.trim() ? textarea.value + "\\n" + link : link;
-            closeModal();
-            document.getElementById('media_grid').classList.add('hidden');
-            const toggleBtn = document.getElementById('toggle_results_btn');
-            if(toggleBtn) toggleBtn.textContent = '▼ Show Results';
-            alert("✅ Direct HTTPS Streaming Link Added!");
-        }
 
         async function handleAuth() {
             const u = document.getElementById('auth_user').value.trim();
@@ -696,7 +707,7 @@ HTML_UI = """
 async def index():
     return HTMLResponse(HTML_UI)
 
-# ----------------- Cloudstream Direct Streaming APIs -----------------
+# ----------------- APIs -----------------
 
 @app.get("/api/search-catalog")
 async def search_catalog(query: str):
@@ -740,55 +751,6 @@ async def series_details(id: str):
         }
     except Exception as e:
         return {"error": str(e), "seasons": {}}
-
-# --- আসল ডিরেক্ট HTTPS / M3U8 স্ট্রিমিং লিঙ্ক প্রোভাইডার ---
-@app.get("/api/direct-streams")
-async def get_direct_streams(id: str, type: str = "movie", season: int = 1, episode: int = 1, title: str = ""):
-    streams = []
-    
-    # ১. VidSrc High-Speed Embed CDN (Direct Stream)
-    if type == "movie":
-        vidsrc_url = f"https://vidsrc.me/embed/movie?imdb={id}"
-        streams.append({
-            "name": "⚡ VidSrc High-Speed Server (1080p)",
-            "quality": "1080p FHD",
-            "url": vidsrc_url,
-            "is_hls": True
-        })
-        streams.append({
-            "name": "🌐 AutoEmbed Stream Server (Multi-Audio)",
-            "quality": "720p HD",
-            "url": f"https://autoembed.to/movie/imdb/{id}",
-            "is_hls": True
-        })
-        streams.append({
-            "name": "🔥 2Embed Fast Mirror",
-            "quality": "Multi-Res",
-            "url": f"https://www.2embed.cc/embed/{id}",
-            "is_hls": True
-        })
-    else:
-        vidsrc_tv = f"https://vidsrc.me/embed/tv?imdb={id}&season={season}&episode={episode}"
-        streams.append({
-            "name": f"⚡ VidSrc Server S{season}E{episode}",
-            "quality": "1080p FHD",
-            "url": vidsrc_tv,
-            "is_hls": True
-        })
-        streams.append({
-            "name": f"🌐 AutoEmbed S{season}E{episode} (Multi-Audio)",
-            "quality": "720p HD",
-            "url": f"https://autoembed.to/tv/imdb/{id}-{season}-{episode}",
-            "is_hls": True
-        })
-        streams.append({
-            "name": f"🔥 2Embed Mirror S{season}E{episode}",
-            "quality": "Multi-Res",
-            "url": f"https://www.2embed.cc/embedtv/{id}&s={season}&e={episode}",
-            "is_hls": True
-        })
-
-    return streams
 
 @app.post("/api/save-cookie")
 async def save_cookie(request: Request):
@@ -851,7 +813,7 @@ async def kill_workflow():
     asyncio.create_task(shutdown_task())
     return {"status": "killed"}
 
-# ----------------- Downloader Engine -----------------
+# ----------------- Downloader & Transcoder Engine -----------------
 
 def is_media_file(filename):
     ext = os.path.splitext(filename)[1].lower()
@@ -859,7 +821,7 @@ def is_media_file(filename):
 
 def get_final_downloaded_file(output_dir):
     files = glob.glob(os.path.join(output_dir, "*"))
-    valid = [f for f in files if not f.endswith(('.aria2', '.part', '.ytdl', '.torrent')) and os.path.isfile(f) and os.path.getsize(f) > 50*1024]
+    valid = [f for f in files if not f.endswith(('.aria2', '.part', '.ytdl')) and os.path.isfile(f) and os.path.getsize(f) > 50*1024]
     if not valid: return None
     return max(valid, key=os.path.getsize)
 
@@ -1009,13 +971,56 @@ def modify_file_metadata(file_path):
             if os.path.exists(temp_path): os.replace(temp_path, file_path)
     except Exception: pass
 
-# --- ডিরেক্ট HTTPS / M3U8 স্ট্রিমিং ডাউনলোডার ইঞ্জিন ---
+async def try_cobalt_fallback(url, output_dir):
+    cobalt_instances = ["https://cobalt-api.kwiatekm.tokyo", "https://dl.khann.me/api", "https://api.cobalt.tools"]
+    for api in cobalt_instances:
+        try:
+            res = cffi_requests.post(api, json={"url": url}, headers={"Accept": "application/json"}, timeout=12).json()
+            stream_url = res.get("url")
+            if stream_url:
+                out_name = "stream_media.mp4"
+                cmd = ["aria2c", "-x", "16", "-s", "16", "-d", output_dir, "-o", out_name, stream_url]
+                p = await asyncio.create_subprocess_exec(*cmd, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
+                await p.wait()
+                target = os.path.join(output_dir, out_name)
+                if os.path.exists(target) and os.path.getsize(target) > 50*1024:
+                    return target
+        except Exception: continue
+    return None
+
 async def download_file_universal(url, output_dir="downloads", cookies_txt=None):
     global CANCEL_REQUESTED, CURRENT_SUBPROCESS
     os.makedirs(output_dir, exist_ok=True)
     loop = asyncio.get_running_loop()
 
-    # ১. ডিরেক্ট ফাইল লিঙ্ক (.zip, .apk, .iso, ইত্যাদি)
+    # ১. মেগা লিঙ্ক
+    if "mega.nz" in url or "mega.co.nz" in url:
+        add_log("☁️ Mega.nz detected...")
+        try:
+            from mega import Mega
+            return await asyncio.to_thread(Mega().login().download_url, url, dest_path=output_dir)
+        except Exception as e: add_log(f"❌ Mega error: {e}", True)
+
+    # ২. গুগল ড্রাইভ
+    if "drive.google.com" in url:
+        add_log("☁️ Google Drive detected...")
+        try:
+            import gdown
+            res = await asyncio.to_thread(gdown.download, url, output_dir=output_dir, quiet=False, fuzzy=True)
+            if res and os.path.exists(res): return res
+        except Exception as e: add_log(f"❌ GDrive error: {e}", True)
+
+    # ৩. তেরাবক্স
+    if any(k in url for k in ["terabox", "1024tera", "freeterabox", "teraboxapp"]):
+        add_log("☁️ Terabox processing...")
+        try:
+            terabox_api = f"https://terabox-dl.qt-me.workers.dev/api?url={url}"
+            res = cffi_requests.get(terabox_api, timeout=20).json()
+            if "downloadLink" in res: url = res["downloadLink"]
+            elif "url" in res: url = res["url"]
+        except Exception: pass
+
+    # ৪. ডিরেক্ট ফাইল লিঙ্ক (.zip, .apk, .iso, ইত্যাদি)
     if is_direct_download_url(url):
         add_log("📦 Direct Universal File detected. Downloading with Aria2c...")
         cmd = ["aria2c", "-x", "16", "-s", "16", "--content-disposition=true", "-d", output_dir, url]
@@ -1026,8 +1031,17 @@ async def download_file_universal(url, output_dir="downloads", cookies_txt=None)
         f = get_final_downloaded_file(output_dir)
         if f: return f
 
-    # ২. ইউনিভার্সাল স্ট্রিমিং ও M3U8 ডাউনলোডার (yt-dlp Engine)
-    add_log("⚡ Direct HTTPS / Stream Detected. Capturing video fragments...")
+    # ৫. কুকিজ চেক
+    cookie_file_path = None
+    if cookies_txt and len(cookies_txt.strip()) > 10:
+        cookie_file_path = "runtime_cookies.txt"
+        with open(cookie_file_path, "w", encoding="utf-8") as f:
+            f.write(cookies_txt.strip())
+    elif os.path.exists(COOKIE_FILE) and os.path.getsize(COOKIE_FILE) > 10:
+        cookie_file_path = COOKIE_FILE
+
+    # ৬. ইউনিভার্সাল স্ট্রিমিং ও ভিডিও ডাউনলোডার (yt-dlp)
+    add_log("📺 Streaming Engine checking URL...")
     try:
         import yt_dlp
         last_p = 0
@@ -1041,7 +1055,7 @@ async def download_file_universal(url, output_dir="downloads", cookies_txt=None)
                 if p - last_p >= 2 or p >= 100:
                     last_p = p
                     STATE["percent"] = p
-                    STATE["task_label"] = f"Streaming DL: {p:.1f}% | {d.get('_speed_str', 'N/A')}"
+                    STATE["task_label"] = f"Downloading: {p:.1f}% | {d.get('_speed_str', 'N/A')}"
                     asyncio.run_coroutine_threadsafe(
                         broadcast({"type": "progress", "percent": p, "label": STATE["task_label"]}), loop
                     )
@@ -1054,10 +1068,15 @@ async def download_file_universal(url, output_dir="downloads", cookies_txt=None)
             'nocheckcertificate': True,
             'no_warnings': True,
             'retries': 5,
+            'extractor_args': {
+                'youtube': {'player_client': ['tv_embedded', 'web_embedded', 'ios', 'android', 'mweb']}
+            },
             'http_headers': {
                 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36'
             }
         }
+        if cookie_file_path and os.path.exists(cookie_file_path):
+            ydl_opts['cookiefile'] = cookie_file_path
 
         def run_ytdlp():
             with yt_dlp.YoutubeDL(ydl_opts) as ydl:
@@ -1071,26 +1090,32 @@ async def download_file_universal(url, output_dir="downloads", cookies_txt=None)
     except Exception as e:
         add_log(f"ℹ️ Engine note: {e}")
 
-    # ৩. FFmpeg নেটিভ ফলব্যাক
-    add_log("🔄 Falling back to FFmpeg Direct Stream Grabber...")
-    out_target = os.path.join(output_dir, "Direct_Movie_Stream.mp4")
-    cmd_ffmpeg = [
-        "ffmpeg", "-y", "-protocol_whitelist", "file,http,https,tcp,tls,crypto",
-        "-i", url, "-c", "copy", "-bsf:a", "aac_adtstoasc", out_target
-    ]
-    p_ff = await asyncio.create_subprocess_exec(*cmd_ffmpeg, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
-    CURRENT_SUBPROCESS = p_ff
-    await p_ff.wait()
-    CURRENT_SUBPROCESS = None
+    # ৭. ইউটিউব ফলব্যাক
+    if "youtube.com" in url or "youtu.be" in url:
+        cobalt_res = await try_cobalt_fallback(url, output_dir)
+        if cobalt_res: return cobalt_res
 
-    if os.path.exists(out_target) and os.path.getsize(out_target) > 100*1024:
-        return out_target
+    # ৮. ডিরেক্ট HLS / M3U8 স্ট্রিম ফলব্যাক
+    if ".m3u8" in url.lower():
+        add_log("🔄 Downloading with FFmpeg native stream grabber...")
+        out_target = os.path.join(output_dir, "Direct_Stream.mp4")
+        cmd_ffmpeg = [
+            "ffmpeg", "-y", "-protocol_whitelist", "file,http,https,tcp,tls,crypto",
+            "-i", url, "-c", "copy", "-bsf:a", "aac_adtstoasc", out_target
+        ]
+        p_ff = await asyncio.create_subprocess_exec(*cmd_ffmpeg, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
+        CURRENT_SUBPROCESS = p_ff
+        await p_ff.wait()
+        CURRENT_SUBPROCESS = None
+        if os.path.exists(out_target) and os.path.getsize(out_target) > 100*1024:
+            return out_target
 
-    # ৪. Aria2c ডিরেক্ট ফলব্যাক
-    cmd_aria = ["aria2c", "-x", "16", "-s", "16", "--content-disposition=true", "-d", output_dir, url]
-    p_ar = await asyncio.create_subprocess_exec(*cmd_aria, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
-    CURRENT_SUBPROCESS = p_ar
-    await p_ar.wait()
+    # ৯. ইউনিভার্সাল ফলব্যাক (Aria2c)
+    add_log("🌐 Executing Universal Aria2c Engine...")
+    cmd = ["aria2c", "-x", "16", "-s", "16", "--content-disposition=true", "-d", output_dir, url]
+    process = await asyncio.create_subprocess_exec(*cmd, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
+    CURRENT_SUBPROCESS = process
+    await process.wait()
     CURRENT_SUBPROCESS = None
 
     return get_final_downloaded_file(output_dir)
@@ -1159,7 +1184,7 @@ async def background_worker(data):
                 if CANCEL_REQUESTED: break
 
                 if not raw_file or not os.path.exists(raw_file):
-                    add_log("❌ Stream download failed! Skipping to next...", True)
+                    add_log("❌ Failed to download file from URL! Skipping...", True)
                     continue
 
                 if is_media_file(raw_file):
@@ -1228,7 +1253,7 @@ async def background_worker(data):
 
         await app_tg.stop()
         if not CANCEL_REQUESTED:
-            add_log("🎉 All Tasks Completed Successfully!")
+            add_log("🎉 All Universal Tasks Completed Successfully!")
 
     except Exception as ex:
         add_log(f"❌ Fatal System Error: {str(ex)}", True)
@@ -1249,7 +1274,7 @@ async def start_task(request: Request):
     if STATE["is_running"]: return {"error": "A task is already running!"}
     data = await request.json()
     raw_segments = re.split(r'[\n,]+', data.get("file_urls", ""))
-    urls = [s.strip() for s in raw_segments if s.strip().startswith(('http', 'magnet:'))]
+    urls = [s.strip() for s in raw_segments if s.strip().startswith('http')]
     if not urls: return {"error": "No valid URL found!"}
 
     data['urls'] = urls
