@@ -30,13 +30,13 @@ def init_db():
     c.execute('''CREATE TABLE IF NOT EXISTS users (username TEXT PRIMARY KEY, password_hash TEXT)''')
     c.execute('''CREATE TABLE IF NOT EXISTS extensions (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, url TEXT, enabled INTEGER)''')
     
-    # Cloudstream-style Pre-installed Extensions
+    # Pre-installed Extensions
     c.execute("SELECT count(*) FROM extensions")
     if c.fetchone()[0] == 0:
         default_exts = [
-            ("Torrentio (Global Movies & TV)", "https://torrentio.strem.fun", 1),
-            ("MediaFusion (Hindi & Indian Movies)", "https://mediafusion.elfhosted.com", 1),
-            ("KnightCrawler (Multi-Source Indexer)", "https://knightcrawler.elfhosted.com", 1)
+            ("Torrentio (Global)", "https://torrentio.strem.fun", 1),
+            ("MediaFusion (Hindi & Indian)", "https://mediafusion.elfhosted.com", 1),
+            ("KnightCrawler (Multi-Source)", "https://knightcrawler.elfhosted.com", 1)
         ]
         c.executemany("INSERT INTO extensions (name, url, enabled) VALUES (?, ?, ?)", default_exts)
     conn.commit()
@@ -121,12 +121,31 @@ HTML_UI = """
         
         /* Media Search Hub Box */
         .search-box { background: #0f172a; padding: 14px; border-radius: 8px; border: 1px solid #38bdf8; margin-bottom: 16px; }
-        .search-results { max-height: 260px; overflow-y: auto; margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }
-        .search-item { background: #161f30; padding: 10px 14px; border-radius: 6px; display: flex; justify-content: space-between; align-items: center; border: 1px solid #334155; }
-        .search-item-info { font-size: 13px; color: #f1f5f9; font-weight: 500; }
-        .search-item-sub { font-size: 11px; color: #94a3b8; margin-top: 3px; }
-        .search-add-btn { background: #10b981; color: #fff; border: none; padding: 6px 12px; border-radius: 4px; font-size: 12px; cursor: pointer; width: auto; white-space: nowrap; }
-        .search-add-btn:hover { background: #059669; }
+        
+        /* Cloudstream-style Poster Grid */
+        .media-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 12px; margin-top: 14px; max-height: 380px; overflow-y: auto; padding-right: 4px; }
+        .media-card { background: #161f30; border-radius: 8px; overflow: hidden; border: 1px solid #334155; cursor: pointer; transition: transform 0.2s, border-color 0.2s; display: flex; flex-direction: column; position: relative; }
+        .media-card:hover { transform: translateY(-3px); border-color: #38bdf8; }
+        .media-card img { width: 100%; height: 180px; object-fit: cover; background: #0b0f19; }
+        .media-card-body { padding: 8px; display: flex; flex-direction: column; flex: 1; justify-content: space-between; }
+        .media-card-title { font-size: 12px; font-weight: 600; color: #f1f5f9; line-height: 1.3; max-height: 30px; overflow: hidden; }
+        .media-card-sub { font-size: 11px; color: #94a3b8; margin-top: 4px; display: flex; justify-content: space-between; align-items: center; }
+        .type-badge { position: absolute; top: 6px; left: 6px; background: rgba(15,23,42,0.85); backdrop-filter: blur(4px); font-size: 10px; font-weight: 600; padding: 2px 6px; border-radius: 4px; color: #38bdf8; border: 1px solid #334155; }
+
+        /* Modal/Popup for Series & Episodes */
+        .modal { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.85); display: flex; justify-content: center; align-items: center; z-index: 1000; padding: 15px; }
+        .modal-content { background: #161f30; width: 100%; max-width: 650px; border-radius: 12px; border: 1px solid #38bdf8; padding: 20px; max-height: 90vh; overflow-y: auto; position: relative; }
+        .modal-close { position: absolute; top: 12px; right: 14px; font-size: 22px; color: #94a3b8; cursor: pointer; background: transparent; border: none; width: auto; padding: 0; }
+        .modal-close:hover { color: #f87171; }
+        .season-tabs { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 8px; margin: 12px 0; border-bottom: 1px solid #334155; }
+        .season-tab { padding: 6px 14px; background: #0f172a; border: 1px solid #334155; border-radius: 6px; color: #cbd5e1; font-size: 12px; cursor: pointer; white-space: nowrap; }
+        .season-tab.active { background: #0284c7; border-color: #38bdf8; color: #fff; font-weight: 600; }
+        .episode-list { display: flex; flex-direction: column; gap: 6px; max-height: 220px; overflow-y: auto; }
+        .episode-item { background: #0f172a; padding: 8px 12px; border-radius: 6px; font-size: 12px; cursor: pointer; display: flex; justify-content: space-between; align-items: center; border: 1px solid #334155; }
+        .episode-item:hover { border-color: #38bdf8; background: #1a263c; }
+        .episode-item.active { border-color: #38bdf8; background: #1e293b; }
+        .stream-list { display: flex; flex-direction: column; gap: 6px; margin-top: 14px; max-height: 200px; overflow-y: auto; }
+        .stream-item { background: #0d1527; padding: 8px 12px; border-radius: 6px; display: flex; justify-content: space-between; align-items: center; border: 1px solid #1e293b; }
 
         /* Extension Manager Box */
         .ext-box { background: #0d1527; padding: 12px 14px; border-radius: 8px; border: 1px dashed #64748b; margin-bottom: 16px; }
@@ -183,25 +202,25 @@ HTML_UI = """
                 <textarea id="cookies_txt" rows="2" style="margin-top: 8px; font-size: 11px;" placeholder="Or paste Netscape format cookies.txt text here directly..."></textarea>
             </div>
 
-            <!-- Media Search Hub (Cloudstream / Hindi / Torrentio) -->
+            <!-- Media Search Hub (Cloudstream Posters + Series Support) -->
             <div class="search-box">
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-                    <label style="color: #38bdf8; margin:0;">🎬 Movie & Series Search Hub</label>
+                    <label style="color: #38bdf8; margin:0;">🎬 Movie & Series Search Hub (Posters & Catalog)</label>
                     <span style="font-size:12px; color:#38bdf8; cursor:pointer; text-decoration:underline;" onclick="toggleExtManager()">🧩 Manage Extensions</span>
                 </div>
                 
                 <div class="row" style="margin-bottom: 8px;">
                     <div style="flex: 2;">
-                        <input type="text" id="media_query" placeholder="Search Movie (e.g. Stree 2, Jawan, Deadpool)..." onkeypress="if(event.key==='Enter') searchMedia()">
+                        <input type="text" id="media_query" placeholder="Type Movie / Series (e.g. Mirzapur, Stranger Things, Jawan)..." onkeypress="if(event.key==='Enter') searchMediaCatalog()">
                     </div>
                     <div style="flex: 1.2;">
                         <select id="media_lang">
-                            <option value="hindi">🇮🇳 Hindi / Bollywood Only</option>
-                            <option value="all" selected>🔥 All Servers (Hindi + Global)</option>
-                            <option value="global">🌍 Global / Hollywood Only</option>
+                            <option value="hindi">🇮🇳 Hindi / Dual Audio Only</option>
+                            <option value="all" selected>🔥 All Languages (Hindi + Global)</option>
+                            <option value="global">🌍 Global / English Only</option>
                         </select>
                     </div>
-                    <button onclick="searchMedia()" style="width: 100px; padding: 10px; background: #0284c7;">🔍 Search</button>
+                    <button onclick="searchMediaCatalog()" style="width: 100px; padding: 10px; background: #0284c7;">🔍 Search</button>
                 </div>
 
                 <!-- Extension Manager Panel -->
@@ -216,7 +235,8 @@ HTML_UI = """
                     <div id="ext_list"></div>
                 </div>
 
-                <div class="search-results hidden" id="search_results"></div>
+                <!-- Poster Grid View -->
+                <div class="media-grid hidden" id="media_grid"></div>
             </div>
 
             <!-- Conversion Options -->
@@ -301,9 +321,40 @@ HTML_UI = """
         </div>
     </div>
 
+    <!-- Cloudstream Series / Movie Detail Modal -->
+    <div id="media_modal" class="modal hidden">
+        <div class="modal-content">
+            <button class="modal-close" onclick="closeModal()">&times;</button>
+            <div style="display:flex; gap:16px;">
+                <img id="modal_poster" src="" style="width:100px; height:145px; border-radius:6px; object-fit:cover; border:1px solid #334155;">
+                <div style="flex:1;">
+                    <h3 id="modal_title" style="color:#38bdf8; font-size:16px;">Title</h3>
+                    <div id="modal_meta" style="font-size:12px; color:#94a3b8; margin:4px 0;">Year • Type</div>
+                    <div id="modal_desc" style="font-size:11px; color:#cbd5e1; max-height:80px; overflow-y:auto; line-height:1.4;">Description...</div>
+                </div>
+            </div>
+
+            <!-- Series Section (Seasons & Episodes) -->
+            <div id="series_section" class="hidden">
+                <div class="season-tabs" id="season_tabs"></div>
+                <div style="font-size:12px; color:#94a3b8; margin-bottom:6px; font-weight:600;">EPISODES (Click to view streams):</div>
+                <div class="episode-list" id="episode_list"></div>
+            </div>
+
+            <!-- Streams Section (Resolution, Hindi Badge, Sizes) -->
+            <div style="margin-top:14px;">
+                <div style="font-size:12px; color:#38bdf8; font-weight:600;" id="stream_header">Available Streams & Qualities:</div>
+                <div class="stream-list" id="stream_list">
+                    <div style="font-size:12px; color:#94a3b8; text-align:center; padding:10px;">Select an item to load streams...</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <script>
         let isLoginMode = true;
         let ws;
+        let currentSeriesData = null;
 
         function toggleAuthMode() {
             isLoginMode = !isLoginMode;
@@ -391,38 +442,167 @@ HTML_UI = """
             });
         }
 
-        async function searchMedia() {
+        // --- Cloudstream Search Catalog (with Posters) ---
+        async function searchMediaCatalog() {
             const q = document.getElementById('media_query').value.trim();
-            const lang = document.getElementById('media_lang').value;
             if(!q) return alert("Please enter search term!");
-            const box = document.getElementById('search_results');
-            box.classList.remove('hidden');
-            box.innerHTML = '<div style="font-size:12px; color:#94a3b8; text-align:center;">🔍 Searching providers & Hindi servers...</div>';
+            const grid = document.getElementById('media_grid');
+            grid.classList.remove('hidden');
+            grid.innerHTML = '<div style="font-size:12px; color:#94a3b8; grid-column: 1/-1; text-align:center; padding:15px;">🔍 Searching movie & series posters...</div>';
 
             try {
-                const res = await fetch(`/api/search-media?query=${encodeURIComponent(q)}&lang=${lang}`);
+                const res = await fetch(`/api/search-catalog?query=${encodeURIComponent(q)}`);
                 const items = await res.json();
                 if(!items.length) {
-                    box.innerHTML = '<div style="font-size:12px; color:#f87171; text-align:center;">No sources found! Try another name.</div>';
+                    grid.innerHTML = '<div style="font-size:12px; color:#f87171; grid-column: 1/-1; text-align:center; padding:15px;">No titles found! Try another name.</div>';
                     return;
                 }
-                box.innerHTML = '';
+                grid.innerHTML = '';
                 items.forEach(it => {
-                    const div = document.createElement('div');
-                    div.className = 'search-item';
-                    const badge = it.is_hindi ? '<span class="badge badge-desi">🇮🇳 Hindi / Dual</span>' : '<span class="badge">🌍 Global</span>';
-                    div.innerHTML = `
-                        <div style="flex:1; margin-right:10px;">
-                            <div class="search-item-info">${badge} ${it.title}</div>
-                            <div class="search-item-sub">📦 Size: ${it.size} | ⚡ Quality: ${it.quality}</div>
+                    const card = document.createElement('div');
+                    card.className = 'media-card';
+                    const posterSrc = it.poster || 'https://via.placeholder.com/200x300?text=No+Poster';
+                    card.innerHTML = `
+                        <div class="type-badge">${it.type === 'series' ? '📺 Series' : '🎬 Movie'}</div>
+                        <img src="${posterSrc}" loading="lazy" onerror="this.src='https://via.placeholder.com/200x300?text=Poster'">
+                        <div class="media-card-body">
+                            <div class="media-card-title">${it.name}</div>
+                            <div class="media-card-sub">
+                                <span>${it.year || ''}</span>
+                                <span style="color:#38bdf8;">Browse ➔</span>
+                            </div>
                         </div>
-                        <button class="search-add-btn" onclick="addUrlToQueue('${encodeURIComponent(it.link)}')">➕ Add Link</button>
                     `;
-                    box.appendChild(div);
+                    card.onclick = () => openMediaModal(it);
+                    grid.appendChild(card);
                 });
             } catch(e) {
-                box.innerHTML = '<div style="font-size:12px; color:#f87171; text-align:center;">Search failed!</div>';
+                grid.innerHTML = '<div style="font-size:12px; color:#f87171; grid-column: 1/-1; text-align:center; padding:15px;">Search failed!</div>';
             }
+        }
+
+        // --- Open Details Modal (Movie or Series) ---
+        async function openMediaModal(item) {
+            document.getElementById('media_modal').classList.remove('hidden');
+            document.getElementById('modal_poster').src = item.poster || '';
+            document.getElementById('modal_title').textContent = item.name;
+            document.getElementById('modal_meta').textContent = `${item.year || ''} • ${item.type === 'series' ? 'TV Series' : 'Movie'}`;
+            document.getElementById('modal_desc').textContent = 'Loading details...';
+            document.getElementById('stream_list').innerHTML = '<div style="font-size:12px; color:#94a3b8; text-align:center; padding:10px;">⏳ Searching streams & qualities...</div>';
+
+            const lang = document.getElementById('media_lang').value;
+
+            if (item.type === 'movie') {
+                document.getElementById('series_section').classList.add('hidden');
+                document.getElementById('stream_header').textContent = `Available Streams for "${item.name}":`;
+                loadMovieStreams(item.id, item.name, lang);
+            } else {
+                document.getElementById('series_section').classList.remove('hidden');
+                loadSeriesCatalog(item.id, lang);
+            }
+        }
+
+        async function loadMovieStreams(imdb_id, title, lang) {
+            try {
+                const res = await fetch(`/api/movie-streams?id=${imdb_id}&name=${encodeURIComponent(title)}&lang=${lang}`);
+                const streams = await res.json();
+                renderStreams(streams);
+            } catch(e) {
+                document.getElementById('stream_list').innerHTML = '<div style="font-size:12px; color:#f87171; text-align:center;">Failed to load streams.</div>';
+            }
+        }
+
+        async function loadSeriesCatalog(imdb_id, lang) {
+            try {
+                const res = await fetch(`/api/series-details?id=${imdb_id}`);
+                const data = await res.json();
+                currentSeriesData = data;
+                document.getElementById('modal_desc').textContent = data.description || 'No description available.';
+
+                const tabs = document.getElementById('season_tabs');
+                tabs.innerHTML = '';
+                const seasons = Object.keys(data.seasons).sort((a,b)=>Number(a)-Number(b));
+                if (!seasons.length) {
+                    tabs.innerHTML = '<span style="font-size:12px; color:#94a3b8;">No seasons found.</span>';
+                    return;
+                }
+
+                seasons.forEach((s, idx) => {
+                    const btn = document.createElement('div');
+                    btn.className = 'season-tab' + (idx === 0 ? ' active' : '');
+                    btn.textContent = `Season ${s}`;
+                    btn.onclick = () => {
+                        document.querySelectorAll('.season-tab').forEach(t => t.classList.remove('active'));
+                        btn.classList.add('active');
+                        renderEpisodes(s, imdb_id, lang);
+                    };
+                    tabs.appendChild(btn);
+                });
+
+                renderEpisodes(seasons[0], imdb_id, lang);
+            } catch(e) {
+                document.getElementById('stream_list').innerHTML = '<div style="font-size:12px; color:#f87171; text-align:center;">Failed to load series details.</div>';
+            }
+        }
+
+        function renderEpisodes(season, imdb_id, lang) {
+            const list = document.getElementById('episode_list');
+            list.innerHTML = '';
+            const episodes = currentSeriesData.seasons[season] || [];
+            
+            episodes.forEach((ep, idx) => {
+                const div = document.createElement('div');
+                div.className = 'episode-item';
+                div.innerHTML = `
+                    <span><b>Ep ${ep.episode}:</b> ${ep.title}</span>
+                    <span style="color:#38bdf8; font-size:11px;">Select ➔</span>
+                `;
+                div.onclick = () => {
+                    document.querySelectorAll('.episode-item').forEach(e => e.classList.remove('active'));
+                    div.classList.add('active');
+                    loadEpisodeStreams(imdb_id, season, ep.episode, lang);
+                };
+                list.appendChild(div);
+                if (idx === 0) div.click(); // Auto-load first episode
+            });
+        }
+
+        async function loadEpisodeStreams(imdb_id, season, episode, lang) {
+            document.getElementById('stream_header').textContent = `Streams for Season ${season} - Episode ${episode}:`;
+            document.getElementById('stream_list').innerHTML = '<div style="font-size:12px; color:#94a3b8; text-align:center; padding:10px;">⏳ Finding streams for S'+season+'E'+episode+'...</div>';
+            try {
+                const res = await fetch(`/api/episode-streams?id=${imdb_id}&season=${season}&episode=${episode}&lang=${lang}`);
+                const streams = await res.json();
+                renderStreams(streams);
+            } catch(e) {
+                document.getElementById('stream_list').innerHTML = '<div style="font-size:12px; color:#f87171; text-align:center;">Failed to load episode streams.</div>';
+            }
+        }
+
+        function renderStreams(streams) {
+            const box = document.getElementById('stream_list');
+            box.innerHTML = '';
+            if (!streams.length) {
+                box.innerHTML = '<div style="font-size:12px; color:#f87171; text-align:center; padding:10px;">No stream links found for this selection.</div>';
+                return;
+            }
+            streams.forEach(s => {
+                const div = document.createElement('div');
+                div.className = 'stream-item';
+                const badge = s.is_hindi ? '<span class="badge badge-desi">🇮🇳 Hindi / Dual</span>' : '<span class="badge">🌍 Global</span>';
+                div.innerHTML = `
+                    <div style="flex:1; margin-right:10px;">
+                        <div style="font-size:12px; color:#f1f5f9; font-weight:500;">${badge} ${s.title}</div>
+                        <div style="font-size:11px; color:#94a3b8; margin-top:2px;">📦 Size: ${s.size} | ⚡ Quality: ${s.quality}</div>
+                    </div>
+                    <button class="search-add-btn" onclick="addUrlToQueue('${encodeURIComponent(s.link)}')">➕ Add Link</button>
+                `;
+                box.appendChild(div);
+            });
+        }
+
+        function closeModal() {
+            document.getElementById('media_modal').classList.add('hidden');
         }
 
         function addUrlToQueue(encodedLink) {
@@ -567,7 +747,7 @@ HTML_UI = """
 async def index():
     return HTMLResponse(HTML_UI)
 
-# ----------------- Extension Manager & Hindi Search Hub -----------------
+# ----------------- Cloudstream Catalog, Series & Episode APIs -----------------
 
 @app.get("/api/extensions")
 async def get_extensions():
@@ -600,87 +780,113 @@ async def delete_extension_endpoint(ext_id: int):
     conn.close()
     return {"status": "ok"}
 
-@app.get("/api/search-media")
-async def search_media_endpoint(query: str, lang: str = "all"):
+@app.get("/api/search-catalog")
+async def search_catalog(query: str):
+    """সার্চ দিলে সিনেমা ও সিরিজের পোস্টারসহ তালিকা রিটার্ন করে"""
     results = []
     headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}
     
-    # সক্রিয় এক্সটেনশন লিস্ট আনা
+    # Cinemeta Search (Movies & Series)
+    for cat in ["movie", "series"]:
+        try:
+            url = f"https://v3-cinemeta.strem.io/catalog/{cat}/top/search={quote(query)}.json"
+            res = cffi_requests.get(url, headers=headers, timeout=6).json()
+            for m in res.get("metas", [])[:6]:
+                results.append({
+                    "id": m.get("id"),
+                    "type": cat,
+                    "name": m.get("name"),
+                    "year": m.get("releaseInfo", ""),
+                    "poster": m.get("poster")
+                })
+        except Exception: pass
+
+    return results
+
+@app.get("/api/series-details")
+async def series_details(id: str):
+    """সিরিজের সমস্ত সিজন ও সিরিয়াল অনুযায়ী এপিসোডের তালিকা নিয়ে আসে"""
+    headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}
+    try:
+        url = f"https://v3-cinemeta.strem.io/meta/series/{id}.json"
+        res = cffi_requests.get(url, headers=headers, timeout=8).json()
+        meta = res.get("meta", {})
+        seasons = {}
+        for vid in meta.get("videos", []):
+            s = str(vid.get("season", 1))
+            e = vid.get("number", 1)
+            t = vid.get("title") or f"Episode {e}"
+            if s not in seasons: seasons[s] = []
+            seasons[s].append({"episode": e, "title": t, "id": vid.get("id")})
+        
+        # Sort episodes inside seasons
+        for s in seasons:
+            seasons[s].sort(key=lambda x: x["episode"])
+
+        return {
+            "name": meta.get("name"),
+            "description": meta.get("description", ""),
+            "seasons": seasons
+        }
+    except Exception as e:
+        return {"error": str(e), "seasons": {}}
+
+@app.get("/api/movie-streams")
+async def movie_streams(id: str, name: str, lang: str = "all"):
+    """মুভির জন্য সমস্ত রেজোলিউশন ও ভাষা অনুযায়ী স্ট্রিম খুঁজে আনে"""
+    return await fetch_streams_from_all_providers(id, name, is_series=False, lang=lang)
+
+@app.get("/api/episode-streams")
+async def episode_streams(id: str, season: int, episode: int, lang: str = "all"):
+    """নির্দিষ্ট এপিসোডের জন্য সমস্ত স্ট্রিম নিয়ে আসে"""
+    stream_id = f"{id}:{season}:{episode}"
+    return await fetch_streams_from_all_providers(stream_id, f"S{season}E{episode}", is_series=True, lang=lang)
+
+async def fetch_streams_from_all_providers(stream_id, title_fallback, is_series=False, lang="all"):
+    results = []
+    headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}
+    
     conn = sqlite3.connect(DB_FILE)
     c = conn.cursor()
     c.execute("SELECT url FROM extensions WHERE enabled = 1")
     ext_urls = [r[0] for r in c.fetchall()]
     conn.close()
 
-    # ১. হিন্দি স্পেশাল সার্চ (Apibay Hindi Indexer)
-    if lang in ["hindi", "all"]:
+    cat_type = "series" if is_series else "movie"
+
+    # ১. ইনস্টল করা সমস্ত এক্সটেনশন থেকে স্ট্রিম খোঁজা
+    for ext in ext_urls:
         try:
-            hindi_query = f"{query} hindi"
-            apibay_url = f"https://apibay.org/q.php?q={quote(hindi_query)}"
-            res = cffi_requests.get(apibay_url, timeout=7).json()
+            url = f"{ext}/stream/{cat_type}/{stream_id}.json"
+            res = cffi_requests.get(url, headers=headers, timeout=6).json()
+            for s in res.get("streams", [])[:7]:
+                info_hash = s.get("infoHash")
+                if not info_hash: continue
+                raw_title = s.get("title", "")
+                is_hindi_stream = any(k in raw_title.lower() for k in ["hindi", "dual", "bollywood", "dubbed"])
+                
+                if lang == "hindi" and not is_hindi_stream: continue
+                if lang == "global" and is_hindi_stream: continue
+
+                quality = s.get("name", "HD").replace("Torrentio\n", "").replace("MediaFusion\n", "").strip()
+                size_match = re.search(r'💾\s*([\d\.]+\s*(?:GB|MB))', raw_title)
+                size = size_match.group(1) if size_match else "HD"
+                first_line = raw_title.split("\n")[0]
+                magnet = f"magnet:?xt=urn:btih:{info_hash}&dn={quote(first_line)}&tr=udp://open.demonii.com:1337/announce&tr=udp://tracker.openbittorrent.com:80&tr=udp://tracker.opentrackr.org:1337/announce"
+                results.append({"title": first_line[:50], "quality": quality, "size": size, "link": magnet, "is_hindi": is_hindi_stream})
+        except Exception: pass
+
+    # ২. হিন্দি ডাবিং এর জন্য Apibay ব্যাকআপ
+    if lang in ["hindi", "all"] and len(results) < 3 and not is_series:
+        try:
+            res = cffi_requests.get(f"https://apibay.org/q.php?q={quote(title_fallback + ' hindi')}", timeout=6).json()
             if isinstance(res, list) and res[0].get("name") != "No results returned":
-                for t in res[:5]:
-                    name = t.get("name")
+                for t in res[:4]:
                     info_hash = t.get("info_hash")
                     size_bytes = int(t.get("size", 0))
                     size_str = f"{size_bytes / (1024*1024):.1f} MB" if size_bytes < 1024*1024*1024 else f"{size_bytes / (1024*1024*1024):.2f} GB"
-                    magnet = f"magnet:?xt=urn:btih:{info_hash}&dn={quote(name)}&tr=udp://tracker.opentrackr.org:1337/announce"
-                    results.append({"title": name[:50], "quality": "HD Hindi", "size": size_str, "link": magnet, "is_hindi": True})
-        except Exception: pass
-
-    # ২. Cinemeta দিয়ে IMDb আইডি বের করা
-    try:
-        c_url = f"https://v3-cinemeta.strem.io/catalog/movie/top/search={quote(query)}.json"
-        c_res = cffi_requests.get(c_url, headers=headers, timeout=6).json()
-        metas = c_res.get("metas", [])
-        if not metas:
-            c_series = f"https://v3-cinemeta.strem.io/catalog/series/top/search={quote(query)}.json"
-            c_res = cffi_requests.get(c_series, headers=headers, timeout=6).json()
-            metas = c_res.get("metas", [])
-
-        if metas:
-            for m in metas[:2]:
-                imdb_id = m.get("id")
-                movie_name = m.get("name")
-                year = m.get("releaseInfo", "")
-
-                # সকল সক্রিয় এক্সটেনশন থেকে স্ট্রিম কুয়েরি করা (Torrentio, MediaFusion, ইত্যাদি)
-                for ext in ext_urls:
-                    try:
-                        t_url = f"{ext}/stream/movie/{imdb_id}.json"
-                        t_res = cffi_requests.get(t_url, headers=headers, timeout=6).json()
-                        for s in t_res.get("streams", [])[:6]:
-                            info_hash = s.get("infoHash")
-                            if not info_hash: continue
-                            raw_title = s.get("title", "")
-                            is_hindi_stream = any(k in raw_title.lower() for k in ["hindi", "dual", "bollywood", "dubbed"])
-                            
-                            # ফিল্টারিং
-                            if lang == "hindi" and not is_hindi_stream: continue
-                            if lang == "global" and is_hindi_stream: continue
-
-                            quality = s.get("name", "HD").replace("Torrentio\n", "").replace("MediaFusion\n", "").strip()
-                            size_match = re.search(r'💾\s*([\d\.]+\s*(?:GB|MB))', raw_title)
-                            size = size_match.group(1) if size_match else "HD"
-                            first_line = raw_title.split("\n")[0]
-                            name_display = f"{movie_name} ({year}) - {first_line[:40]}"
-                            magnet = f"magnet:?xt=urn:btih:{info_hash}&dn={quote(first_line)}&tr=udp://open.demonii.com:1337/announce&tr=udp://tracker.openbittorrent.com:80&tr=udp://tracker.opentrackr.org:1337/announce"
-                            results.append({"title": name_display, "quality": quality, "size": size, "link": magnet, "is_hindi": is_hindi_stream})
-                    except Exception: pass
-    except Exception: pass
-
-    # ৩. ব্যাকআপ YTS ইঞ্জিন
-    if len(results) < 2 and lang != "hindi":
-        try:
-            yts_url = f"https://yts.mx/api/v2/list_movies.json?query_term={quote(query)}&limit=4"
-            y_res = cffi_requests.get(yts_url, headers=headers, timeout=6).json()
-            if y_res.get("data", {}).get("movies"):
-                for m in y_res["data"]["movies"]:
-                    for t in m.get("torrents", []):
-                        hash_val = t.get("hash")
-                        title = f"{m.get('title')} ({m.get('year')}) [{t.get('quality')}]"
-                        magnet = f"magnet:?xt=urn:btih:{hash_val}&dn={quote(title)}&tr=udp://open.demonii.com:1337/announce&tr=udp://tracker.openbittorrent.com:80"
-                        results.append({"title": title, "quality": t.get("quality", "720p"), "size": t.get("size", "N/A"), "link": magnet, "is_hindi": False})
+                    magnet = f"magnet:?xt=urn:btih:{info_hash}&dn={quote(t.get('name'))}&tr=udp://tracker.opentrackr.org:1337/announce"
+                    results.append({"title": t.get("name")[:50], "quality": "HD Hindi", "size": size_str, "link": magnet, "is_hindi": True})
         except Exception: pass
 
     return results
