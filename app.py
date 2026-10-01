@@ -24,13 +24,23 @@ app = FastAPI()
 DB_FILE = "users.db"
 COOKIE_FILE = "saved_cookies.txt"
 
+# দ্রুতগতির গ্লোবাল ট্র্যাকার লিস্ট (ম্যাগনেট লিঙ্ক দ্রুত সক্রিয় করার জন্য)
+FAST_TRACKERS = [
+    "udp://tracker.opentrackr.org:1337/announce",
+    "http://tracker.opentrackr.org:1337/announce",
+    "udp://open.demonii.com:1337/announce",
+    "udp://open.stealth.si:80/announce",
+    "udp://tracker.torrent.eu.org:451/announce",
+    "udp://explodie.org:6969/announce",
+    "udp://tracker.openbittorrent.com:80/announce"
+]
+
 def init_db():
     conn = sqlite3.connect(DB_FILE)
     c = conn.cursor()
     c.execute('''CREATE TABLE IF NOT EXISTS users (username TEXT PRIMARY KEY, password_hash TEXT)''')
     c.execute('''CREATE TABLE IF NOT EXISTS extensions (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, url TEXT, enabled INTEGER)''')
     
-    # Pre-installed Extensions
     c.execute("SELECT count(*) FROM extensions")
     if c.fetchone()[0] == 0:
         default_exts = [
@@ -116,7 +126,6 @@ HTML_UI = """
         .log-box { height: 160px; background: #05070c; padding: 10px; border-radius: 6px; overflow-y: auto; font-family: monospace; font-size: 12px; color: #4ade80; }
         .error { color: #f87171 !important; }
         
-        /* Strict Hidden Rule */
         .hidden { display: none !important; }
         
         .cookie-box { background: #0f172a; padding: 12px 14px; border-radius: 8px; border: 1px solid #f59e0b; margin-bottom: 16px; }
@@ -207,16 +216,19 @@ HTML_UI = """
                 <textarea id="cookies_txt" rows="2" style="margin-top: 8px; font-size: 11px;" placeholder="Or paste Netscape format cookies.txt text here directly..."></textarea>
             </div>
 
-            <!-- Media Search Hub -->
+            <!-- Media Search Hub (with Hide / Clear button) -->
             <div class="search-box">
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-                    <label style="color: #38bdf8; margin:0;">🎬 Movie & Series Search Hub (Posters & Catalog)</label>
-                    <span style="font-size:12px; color:#38bdf8; cursor:pointer; text-decoration:underline;" onclick="toggleExtManager()">🧩 Manage Extensions</span>
+                    <label style="color: #38bdf8; margin:0;">🎬 Movie & Series Search Hub</label>
+                    <div style="display:flex; gap:10px; align-items:center;">
+                        <button id="toggle_results_btn" class="clear-btn hidden" onclick="toggleResultsVisibility()">▲ Hide Results</button>
+                        <span style="font-size:12px; color:#38bdf8; cursor:pointer; text-decoration:underline;" onclick="toggleExtManager()">🧩 Extensions</span>
+                    </div>
                 </div>
                 
                 <div class="row" style="margin-bottom: 8px;">
                     <div style="flex: 2;">
-                        <input type="text" id="media_query" placeholder="Type Movie / Series (e.g. Mirzapur, Stranger Things, Jawan)..." onkeypress="if(event.key==='Enter') searchMediaCatalog()">
+                        <input type="text" id="media_query" placeholder="Type Movie / Series (e.g. Mirzapur, Deadpool, Jawan)..." onkeypress="if(event.key==='Enter') searchMediaCatalog()">
                     </div>
                     <div style="flex: 1.2;">
                         <select id="media_lang">
@@ -225,7 +237,8 @@ HTML_UI = """
                             <option value="global">🌍 Global / English Only</option>
                         </select>
                     </div>
-                    <button onclick="searchMediaCatalog()" style="width: 100px; padding: 10px; background: #0284c7;">🔍 Search</button>
+                    <button onclick="searchMediaCatalog()" style="width: 90px; padding: 10px; background: #0284c7;">🔍 Search</button>
+                    <button onclick="clearSearch()" class="clear-btn" style="width: auto; padding: 0 10px; height: 38px; color:#f87171; border-color:#f87171;">✕ Clear</button>
                 </div>
 
                 <!-- Extension Manager Panel -->
@@ -289,7 +302,7 @@ HTML_UI = """
             </div>
 
             <div class="form-group">
-                <label>Download URLs / M3U8 / File Links / Magnets (Any file supported)</label>
+                <label>Download URLs / Magnets / File Links (Any file supported)</label>
                 <textarea id="file_urls" rows="4" placeholder="YouTube, Xhamster, XNXX, M3U8 Live Streams, ZIP, RAR, APK, Mega, Drive, Magnets..."></textarea>
             </div>
 
@@ -326,7 +339,7 @@ HTML_UI = """
         </div>
     </div>
 
-    <!-- Cloudstream Series / Movie Detail Modal -->
+    <!-- Details Modal -->
     <div id="media_modal" class="modal hidden">
         <div class="modal-content">
             <button class="modal-close" onclick="closeModal()">&times;</button>
@@ -342,11 +355,11 @@ HTML_UI = """
             <!-- Series Section (Seasons & Episodes) -->
             <div id="series_section" class="hidden">
                 <div class="season-tabs" id="season_tabs"></div>
-                <div style="font-size:12px; color:#94a3b8; margin-bottom:6px; font-weight:600;">EPISODES (Click to view streams):</div>
+                <div style="font-size:12px; color:#94a3b8; margin-bottom:6px; font-weight:600;">EPISODES (Click episode to view qualities):</div>
                 <div class="episode-list" id="episode_list"></div>
             </div>
 
-            <!-- Streams Section (Resolution, Hindi Badge, Sizes) -->
+            <!-- Streams Section -->
             <div style="margin-top:14px;">
                 <div style="font-size:12px; color:#38bdf8; font-weight:600;" id="stream_header">Available Streams & Qualities:</div>
                 <div class="stream-list" id="stream_list">
@@ -378,6 +391,20 @@ HTML_UI = """
             const panel = document.getElementById('ext_panel');
             panel.classList.toggle('hidden');
             if(!panel.classList.contains('hidden')) loadExtensions();
+        }
+
+        function toggleResultsVisibility() {
+            const grid = document.getElementById('media_grid');
+            const btn = document.getElementById('toggle_results_btn');
+            grid.classList.toggle('hidden');
+            btn.textContent = grid.classList.contains('hidden') ? '▼ Show Results' : '▲ Hide Results';
+        }
+
+        function clearSearch() {
+            document.getElementById('media_query').value = '';
+            document.getElementById('media_grid').innerHTML = '';
+            document.getElementById('media_grid').classList.add('hidden');
+            document.getElementById('toggle_results_btn').classList.add('hidden');
         }
 
         async function loadExtensions() {
@@ -447,12 +474,15 @@ HTML_UI = """
             });
         }
 
-        // --- Cloudstream Search Catalog (with Posters) ---
         async function searchMediaCatalog() {
             const q = document.getElementById('media_query').value.trim();
             if(!q) return alert("Please enter search term!");
             const grid = document.getElementById('media_grid');
+            const toggleBtn = document.getElementById('toggle_results_btn');
+            
             grid.classList.remove('hidden');
+            toggleBtn.classList.remove('hidden');
+            toggleBtn.textContent = '▲ Hide Results';
             grid.innerHTML = '<div style="font-size:12px; color:#94a3b8; grid-column: 1/-1; text-align:center; padding:15px;">🔍 Searching movie & series posters...</div>';
 
             try {
@@ -486,7 +516,6 @@ HTML_UI = """
             }
         }
 
-        // --- Open Details Modal (Movie or Series) ---
         async function openMediaModal(item) {
             document.getElementById('media_modal').classList.remove('hidden');
             const posterEl = document.getElementById('modal_poster');
@@ -616,7 +645,6 @@ HTML_UI = """
             document.getElementById('media_modal').classList.add('hidden');
         }
 
-        // Close modal on backdrop click or ESC key
         window.addEventListener('click', function(e) {
             const m = document.getElementById('media_modal');
             if (e.target === m) closeModal();
@@ -625,11 +653,17 @@ HTML_UI = """
             if (e.key === 'Escape') closeModal();
         });
 
+        // লিংক কিউ-তে যোগ হলে স্বয়ংক্রিয়ভাবে মডেল ও সার্চ রেজাল্ট হাইড করা
         function addUrlToQueue(encodedLink) {
             const link = decodeURIComponent(encodedLink);
             const textarea = document.getElementById('file_urls');
             textarea.value = textarea.value.trim() ? textarea.value + "\\n" + link : link;
-            alert("Added to Download Box!");
+            closeModal();
+            // অটোমেটিক সার্চ রেজাল্ট হাইড
+            document.getElementById('media_grid').classList.add('hidden');
+            const toggleBtn = document.getElementById('toggle_results_btn');
+            if(toggleBtn) toggleBtn.textContent = '▼ Show Results';
+            alert("✅ Link Added to Download Box! Search results collapsed.");
         }
 
         async function handleAuth() {
@@ -868,7 +902,9 @@ async def fetch_streams_from_all_providers(stream_id, title_fallback, is_series=
 
     cat_type = "series" if is_series else "movie"
 
-    # ১. ইনস্টল করা সমস্ত এক্সটেনশন থেকে স্ট্রিম খোঁজা
+    # ম্যাগনেটের সাথে হাই-স্পিড ট্র্যাকার যুক্ত করা
+    tracker_params = "".join([f"&tr={quote(tr)}" for tr in FAST_TRACKERS])
+
     for ext in ext_urls:
         try:
             url = f"{ext}/stream/{cat_type}/{stream_id}.json"
@@ -886,11 +922,10 @@ async def fetch_streams_from_all_providers(stream_id, title_fallback, is_series=
                 size_match = re.search(r'💾\s*([\d\.]+\s*(?:GB|MB))', raw_title)
                 size = size_match.group(1) if size_match else "HD"
                 first_line = raw_title.split("\n")[0]
-                magnet = f"magnet:?xt=urn:btih:{info_hash}&dn={quote(first_line)}&tr=udp://open.demonii.com:1337/announce&tr=udp://tracker.openbittorrent.com:80&tr=udp://tracker.opentrackr.org:1337/announce"
+                magnet = f"magnet:?xt=urn:btih:{info_hash}&dn={quote(first_line)}{tracker_params}"
                 results.append({"title": first_line[:50], "quality": quality, "size": size, "link": magnet, "is_hindi": is_hindi_stream})
         except Exception: pass
 
-    # ২. হিন্দি ডাবিং এর জন্য Apibay ব্যাকআপ
     if lang in ["hindi", "all"] and len(results) < 3 and not is_series:
         try:
             res = cffi_requests.get(f"https://apibay.org/q.php?q={quote(title_fallback + ' hindi')}", timeout=6).json()
@@ -899,7 +934,7 @@ async def fetch_streams_from_all_providers(stream_id, title_fallback, is_series=
                     info_hash = t.get("info_hash")
                     size_bytes = int(t.get("size", 0))
                     size_str = f"{size_bytes / (1024*1024):.1f} MB" if size_bytes < 1024*1024*1024 else f"{size_bytes / (1024*1024*1024):.2f} GB"
-                    magnet = f"magnet:?xt=urn:btih:{info_hash}&dn={quote(t.get('name'))}&tr=udp://tracker.opentrackr.org:1337/announce"
+                    magnet = f"magnet:?xt=urn:btih:{info_hash}&dn={quote(t.get('name'))}{tracker_params}"
                     results.append({"title": t.get("name")[:50], "quality": "HD Hindi", "size": size_str, "link": magnet, "is_hindi": True})
         except Exception: pass
 
@@ -1155,29 +1190,62 @@ async def download_file_universal(url, output_dir="downloads", cookies_txt=None)
     os.makedirs(output_dir, exist_ok=True)
     loop = asyncio.get_running_loop()
 
-    # ১. টরেন্ট / ম্যাগনেট লিঙ্ক
+    # ১. টরেন্ট / ম্যাগনেট লিঙ্ক হ্যান্ডলার (টার্বো অ্যাক্সিলারেটর ও টাইমআউট ফিক্স)
     if url.startswith("magnet:?") or url.endswith(".torrent"):
-        add_log("🧲 Torrent/Magnet detected. Starting aria2c...")
-        cmd = ["aria2c", "--dir", output_dir, "--seed-time=0", "--max-connection-per-server=16", "--split=16", url]
-        process = await asyncio.create_subprocess_exec(*cmd, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
+        add_log("🧲 BitTorrent Magnet Stream Detected. Connecting to global peers...")
+        # ট্র্যাকার দিয়ে সমৃদ্ধ করা
+        if url.startswith("magnet:?") and "&tr=" not in url:
+            tracker_params = "".join([f"&tr={quote(tr)}" for tr in FAST_TRACKERS])
+            url = url + tracker_params
+
+        cmd = [
+            "aria2c", "--dir", output_dir,
+            "--seed-time=0",
+            "--bt-stop-timeout=60",             # ৬০ সেকেন্ডের বেশি ডেড টরেন্টে আটকে থাকবে না
+            "--max-connection-per-server=16",
+            "--summary-interval=1",
+            "--enable-dht=true",
+            "--dht-listen-port=6881",
+            "--bt-enable-lpd=true",
+            "--bt-max-peers=80",
+            url
+        ]
+        process = await asyncio.create_subprocess_exec(
+            *cmd, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT
+        )
         CURRENT_SUBPROCESS = process
+        last_pct = 0
+        got_progress = False
+
         while True:
             if CANCEL_REQUESTED:
                 process.kill()
                 return None
-            line = await process.stdout.readline()
-            if not line: break
-            line_str = line.decode('utf-8', errors='ignore')
+            line_bytes = await process.stdout.readline()
+            if not line_bytes: break
+            line_str = line_bytes.decode('utf-8', errors='ignore')
+
+            # Aria2c প্রগ্রেস ও স্পিড পার্স করা
             if "%" in line_str:
                 m = re.search(r'\((\d+)%\)', line_str)
+                spd = re.search(r'DL:([^\s]+)', line_str)
                 if m:
+                    got_progress = True
                     pct = float(m.group(1))
-                    STATE["percent"] = pct
-                    STATE["task_label"] = f"Torrent: {pct:.1f}%"
-                    await broadcast({"type": "progress", "percent": pct, "label": STATE["task_label"]})
+                    speed_str = spd.group(1) if spd else "Connecting"
+                    if pct - last_pct >= 1.0 or pct >= 100.0:
+                        last_pct = pct
+                        STATE["percent"] = pct
+                        STATE["task_label"] = f"Torrent: {pct:.1f}% | Speed: {speed_str}"
+                        await broadcast({"type": "progress", "percent": pct, "label": STATE["task_label"]})
+
         await process.wait()
         CURRENT_SUBPROCESS = None
-        return get_final_downloaded_file(output_dir)
+        f = get_final_downloaded_file(output_dir)
+        if f: return f
+        if not got_progress:
+            add_log("⚠️ Low seeders on this magnet! Timed out connecting to peers.", True)
+        return None
 
     # ২. M3U8 লাইভ ও স্ট্রিমিং প্লেলিস্ট
     if ".m3u8" in url.lower():
@@ -1364,7 +1432,7 @@ async def background_worker(data):
             if CANCEL_REQUESTED: break
             STATE["current_url_index"] = idx
             add_log(f"\n==========================================")
-            add_log(f"🔄 Processing [{idx}/{len(urls)}]: {url}")
+            add_log(f"🔄 Processing [{idx}/{len(urls)}]: {url[:60]}...")
             add_log(f"==========================================")
 
             download_dir = f"temp_task_{idx}"
@@ -1375,7 +1443,7 @@ async def background_worker(data):
                 if CANCEL_REQUESTED: break
 
                 if not raw_file or not os.path.exists(raw_file):
-                    add_log("❌ Failed to download file from URL!", True)
+                    add_log("❌ Failed to download file from URL or dead seeders! Skipping...", True)
                     continue
 
                 if is_media_file(raw_file):
