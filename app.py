@@ -12,6 +12,7 @@ from urllib.parse import unquote, urlparse, parse_qs
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException, Request
 from fastapi.responses import HTMLResponse
 import uvicorn
+from pyrogram.types import InlineKeyboardMarkup, InlineKeyboardButton
 
 try:
     from curl_cffi import requests as cffi_requests
@@ -65,7 +66,7 @@ def add_log(msg, is_error=False):
     except RuntimeError:
         pass
 
-# ----------------- UI (Clean English Dashboard) -----------------
+# ----------------- UI -----------------
 HTML_UI = """
 <!DOCTYPE html>
 <html lang="en">
@@ -77,23 +78,22 @@ HTML_UI = """
     <style>
         * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Inter', sans-serif; }
         body { background: #0b0f19; color: #f8fafc; display: flex; justify-content: center; padding: 25px 12px; }
-        .container { width: 100%; max-width: 700px; background: #161f30; padding: 25px; border-radius: 14px; box-shadow: 0 10px 30px rgba(0,0,0,0.6); }
+        .container { width: 100%; max-width: 750px; background: #161f30; padding: 25px; border-radius: 14px; box-shadow: 0 10px 30px rgba(0,0,0,0.6); }
         .top-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
         h2 { color: #38bdf8; font-weight: 700; font-size: 20px; }
         .form-group { margin-bottom: 14px; }
         .row { display: flex; gap: 12px; }
         .col { flex: 1; }
         label { display: block; font-size: 13px; margin-bottom: 6px; color: #94a3b8; font-weight: 600; }
-        input[type="text"], input[type="password"], textarea, select { width: 100%; padding: 11px; border-radius: 6px; border: 1px solid #334155; background: #0b0f19; color: #fff; font-size: 13px; outline: none; transition: border-color 0.2s; }
+        input[type="text"], input[type="password"], textarea, select { width: 100%; padding: 10px; border-radius: 6px; border: 1px solid #334155; background: #0b0f19; color: #fff; font-size: 13px; outline: none; transition: border-color 0.2s; }
         input:focus, textarea:focus, select:focus { border-color: #38bdf8; }
-        .btn-row { display: flex; gap: 10px; margin-top: 12px; }
+        .btn-row { display: flex; gap: 10px; margin-top: 14px; }
         button { width: 100%; padding: 12px; background: #0284c7; color: white; border: none; border-radius: 6px; font-size: 14px; font-weight: 600; cursor: pointer; transition: background 0.2s; }
         button:hover { background: #0369a1; }
         button:disabled { background: #334155; cursor: not-allowed; }
         .btn-cancel { background: #e11d48 !important; flex: 0.45; }
         .btn-cancel:hover { background: #be123c !important; }
         .btn-logout { width: auto; padding: 6px 14px; background: #475569; margin: 0; font-size: 12px; }
-        .btn-logout:hover { background: #64748b; }
         .status-box { margin-top: 22px; background: #0b0f19; border-radius: 8px; padding: 16px; border: 1px solid #334155; }
         .progress-title { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 6px; font-weight: 500; }
         .progress-bar-bg { width: 100%; height: 10px; background: #334155; border-radius: 5px; overflow: hidden; margin-bottom: 14px; }
@@ -101,12 +101,12 @@ HTML_UI = """
         .log-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
         .log-header span { font-size: 12px; color: #64748b; font-weight: 600; }
         .clear-btn { background: transparent; color: #94a3b8; border: 1px solid #334155; padding: 3px 8px; border-radius: 4px; font-size: 11px; cursor: pointer; width: auto; margin: 0; }
-        .clear-btn:hover { background: #1e293b; color: #f8fafc; }
         .log-box { height: 160px; background: #05070c; padding: 10px; border-radius: 6px; overflow-y: auto; font-family: monospace; font-size: 12px; color: #4ade80; }
         .error { color: #f87171 !important; }
         .hidden { display: none; }
-        .auth-toggle { text-align: center; font-size: 13px; margin-top: 14px; color: #38bdf8; cursor: pointer; text-decoration: underline; }
-        .checkbox-container { display: flex; align-items: center; gap: 8px; margin-top: 12px; background: #0f172a; padding: 10px; border-radius: 6px; border: 1px solid #334155; }
+        .accordion { background: #0f172a; padding: 12px; border-radius: 8px; border: 1px solid #334155; margin-bottom: 14px; cursor: pointer; font-size: 13px; font-weight: 600; color: #38bdf8; display: flex; justify-content: space-between; }
+        .accordion-content { background: #0d1322; padding: 14px; border-radius: 0 0 8px 8px; border: 1px solid #334155; border-top: none; margin-top: -14px; margin-bottom: 14px; }
+        .checkbox-container { display: flex; align-items: center; gap: 8px; margin-top: 10px; background: #0f172a; padding: 10px; border-radius: 6px; border: 1px solid #334155; }
         .checkbox-container input { width: 17px; height: 17px; accent-color: #38bdf8; cursor: pointer; }
         .checkbox-container label { margin: 0; cursor: pointer; color: #e2e8f0; font-size: 13px; }
         .footer-kill { margin-top: 25px; padding-top: 15px; border-top: 1px dashed #334155; text-align: center; }
@@ -119,22 +119,16 @@ HTML_UI = """
         <!-- Auth Section -->
         <div id="auth_section">
             <h2 id="auth_title" style="margin-bottom: 18px; text-align: center;">Account Login</h2>
-            <div class="form-group">
-                <label>Username</label>
-                <input type="text" id="auth_user" placeholder="Enter username">
-            </div>
-            <div class="form-group">
-                <label>Password</label>
-                <input type="password" id="auth_pass" placeholder="Enter password">
-            </div>
+            <div class="form-group"><label>Username</label><input type="text" id="auth_user" placeholder="Enter username"></div>
+            <div class="form-group"><label>Password</label><input type="password" id="auth_pass" placeholder="Enter password"></div>
             <button id="auth_btn" onclick="handleAuth()">Login</button>
-            <div class="auth-toggle" onclick="toggleAuthMode()" id="auth_toggle_text">Don't have an account? Register here</div>
+            <div style="text-align: center; font-size: 13px; margin-top: 14px; color: #38bdf8; cursor: pointer; text-decoration: underline;" onclick="toggleAuthMode()" id="auth_toggle_text">Don't have an account? Register here</div>
         </div>
 
         <!-- Dashboard Section -->
         <div id="dashboard_section" class="hidden">
             <div class="top-bar">
-                <h2>⚡ Universal Cloud Uploader</h2>
+                <h2>⚡ Universal Cloud Uploader Pro</h2>
                 <button class="btn-logout" onclick="logout()">Logout</button>
             </div>
             
@@ -152,7 +146,7 @@ HTML_UI = """
                 <div class="col form-group">
                     <label>Upload Mode / Action</label>
                     <select id="upload_mode" onchange="toggleFormatOptions()">
-                        <option value="original">📦 Original File (No Conversion / Fast)</option>
+                        <option value="original">📦 Original File (No Conversion / Super Fast)</option>
                         <option value="video">🎥 Convert Video (Resolution Scaling)</option>
                         <option value="audio">🎵 Convert Audio (Extract to MP3)</option>
                     </select>
@@ -179,9 +173,33 @@ HTML_UI = """
                 </div>
             </div>
 
+            <!-- Optional Features Toggle -->
+            <div class="accordion" onclick="toggleAccordion()">
+                <span>⚙️ Optional Advanced Features (Watermark, Buttons, Cookies)</span>
+                <span id="accordion_icon">▼</span>
+            </div>
+
+            <div class="accordion-content hidden" id="advanced_options">
+                <div class="form-group">
+                    <label>Video Watermark Text (Leave empty to skip re-encoding)</label>
+                    <input type="text" id="watermark_text" placeholder="e.g. @MyChannelName">
+                </div>
+                <div class="form-group">
+                    <label>Inline Button (Optional)</label>
+                    <div class="row">
+                        <input type="text" id="btn_name" placeholder="Button Label (e.g. Join Channel)">
+                        <input type="text" id="btn_url" placeholder="Button URL (e.g. https://t.me/...)">
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label>Netscape / YouTube Cookies (Optional paste txt)</label>
+                    <textarea id="cookies_txt" rows="3" placeholder="# Netscape HTTP Cookie File..."></textarea>
+                </div>
+            </div>
+
             <div class="form-group">
-                <label>Download URLs (Enter one link per line)</label>
-                <textarea id="file_urls" rows="4" placeholder="https://example.com/movie.mp4&#10;https://drive.google.com/file/d/...&#10;https://streamingsite.com/video.mkv"></textarea>
+                <label>Download URLs / Magnet Links (One link per line)</label>
+                <textarea id="file_urls" rows="4" placeholder="https://youtube.com/watch?v=...&#10;magnet:?xt=urn:btih:...&#10;https://drive.google.com/file/d/...&#10;https://example.com/file.zip"></textarea>
             </div>
 
             <div class="checkbox-container">
@@ -228,46 +246,40 @@ HTML_UI = """
             document.getElementById('auth_toggle_text').textContent = isLoginMode ? "Don't have an account? Register here" : "Already have an account? Login here";
         }
 
+        function toggleAccordion() {
+            const el = document.getElementById('advanced_options');
+            const icon = document.getElementById('accordion_icon');
+            el.classList.toggle('hidden');
+            icon.textContent = el.classList.contains('hidden') ? '▼' : '▲';
+        }
+
         function toggleFormatOptions() {
             const mode = document.getElementById('upload_mode').value;
-            if (mode === 'audio') {
-                document.getElementById('video_quality_group').classList.add('hidden');
-                document.getElementById('audio_quality_group').classList.remove('hidden');
-            } else if (mode === 'video') {
-                document.getElementById('video_quality_group').classList.remove('hidden');
-                document.getElementById('audio_quality_group').classList.add('hidden');
-            } else {
-                document.getElementById('video_quality_group').classList.add('hidden');
-                document.getElementById('audio_quality_group').classList.add('hidden');
-            }
+            document.getElementById('video_quality_group').classList.toggle('hidden', mode !== 'video');
+            document.getElementById('audio_quality_group').classList.toggle('hidden', mode !== 'audio');
         }
 
         async function handleAuth() {
             const u = document.getElementById('auth_user').value.trim();
             const p = document.getElementById('auth_pass').value.trim();
-            if(!u || !p) return alert("Please enter both username and password!");
+            if(!u || !p) return alert("Fill in username and password!");
 
-            const endpoint = isLoginMode ? "/api/login" : "/api/register";
-            try {
-                const res = await fetch(endpoint, {
-                    method: 'POST',
-                    headers: {'Content-Type': 'application/json'},
-                    body: JSON.stringify({username: u, password: p})
-                });
-                const data = await res.json();
-                if(res.ok) {
-                    if (isLoginMode) {
-                        localStorage.setItem('auth_session_user', u);
-                        showDashboard();
-                    } else {
-                        alert("Account created successfully! Please login.");
-                        toggleAuthMode();
-                    }
+            const res = await fetch(isLoginMode ? "/api/login" : "/api/register", {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({username: u, password: p})
+            });
+            const data = await res.json();
+            if(res.ok) {
+                if(isLoginMode) {
+                    localStorage.setItem('auth_session_user', u);
+                    showDashboard();
                 } else {
-                    alert(data.detail || "Authentication error!");
+                    alert("Account created! Please login.");
+                    toggleAuthMode();
                 }
-            } catch(e) {
-                alert("Connection failed: " + e.message);
+            } else {
+                alert(data.detail || "Authentication error!");
             }
         }
 
@@ -333,29 +345,33 @@ HTML_UI = """
             const bot_token = document.getElementById('bot_token').value.trim();
             const chat_id = document.getElementById('chat_id').value.trim();
             const file_urls = document.getElementById('file_urls').value.trim();
-            const auto_shutdown = document.getElementById('auto_shutdown').checked;
-            const upload_mode = document.getElementById('upload_mode').value;
-            const video_quality = document.getElementById('video_quality').value;
-            const audio_quality = document.getElementById('audio_quality').value;
 
             if(!api_id || !api_hash || !bot_token || !chat_id || !file_urls) {
-                return alert("Please fill in all configuration fields!");
+                return alert("Please fill in API ID, Hash, Bot Token, Chat ID, and URLs!");
             }
             ['api_id', 'api_hash', 'bot_token', 'chat_id'].forEach(id => localStorage.setItem(id, eval(id)));
 
             const payload = {
-                api_id, api_hash, bot_token, chat_id, file_urls, auto_shutdown,
-                upload_mode, video_quality, audio_quality
+                api_id, api_hash, bot_token, chat_id, file_urls,
+                auto_shutdown: document.getElementById('auto_shutdown').checked,
+                upload_mode: document.getElementById('upload_mode').value,
+                video_quality: document.getElementById('video_quality').value,
+                audio_quality: document.getElementById('audio_quality').value,
+                watermark_text: document.getElementById('watermark_text').value.trim(),
+                btn_name: document.getElementById('btn_name').value.trim(),
+                btn_url: document.getElementById('btn_url').value.trim(),
+                cookies_txt: document.getElementById('cookies_txt').value.trim()
             };
+
             fetch('/api/start', {
-                method: 'POST', headers: {'Content-Type': 'application/json'},
+                method: 'POST', credentials: 'omit', headers: {'Content-Type': 'application/json'},
                 body: JSON.stringify(payload)
             }).then(r => r.json()).then(res => { if(res.error) alert(res.error); });
         }
 
         function cancelCurrentTask() {
             if (confirm("Are you sure you want to cancel the running task?")) {
-                fetch('/api/cancel', { method: 'POST' }).then(r => r.json()).then(res => {
+                fetch('/api/cancel', { method: 'POST' }).then(() => {
                     document.getElementById('cancelBtn').disabled = true;
                 });
             }
@@ -369,7 +385,6 @@ HTML_UI = """
             }
         }
 
-        // Check active session
         if(localStorage.getItem('auth_session_user')) {
             showDashboard();
         }
@@ -385,18 +400,14 @@ async def index():
 @app.post("/api/register")
 async def register(request: Request):
     data = await request.json()
-    u = data.get("username", "").strip()
-    p = data.get("password", "").strip()
-    if not u or not p:
-        raise HTTPException(status_code=400, detail="Username and password cannot be empty!")
-    
+    u, p = data.get("username", "").strip(), data.get("password", "").strip()
+    if not u or not p: raise HTTPException(status_code=400, detail="Empty fields!")
     conn = sqlite3.connect(DB_FILE)
     c = conn.cursor()
     c.execute("SELECT username FROM users WHERE username = ?", (u,))
     if c.fetchone():
         conn.close()
-        raise HTTPException(status_code=400, detail="Username already exists! Please login instead.")
-    
+        raise HTTPException(status_code=400, detail="Username exists!")
     c.execute("INSERT INTO users VALUES (?, ?)", (u, hash_pw(p)))
     conn.commit()
     conn.close()
@@ -405,23 +416,14 @@ async def register(request: Request):
 @app.post("/api/login")
 async def login(request: Request):
     data = await request.json()
-    u = data.get("username", "").strip()
-    p = data.get("password", "").strip()
-    if not u or not p:
-        raise HTTPException(status_code=400, detail="Username and password cannot be empty!")
-
+    u, p = data.get("username", "").strip(), data.get("password", "").strip()
     conn = sqlite3.connect(DB_FILE)
     c = conn.cursor()
     c.execute("SELECT password_hash FROM users WHERE username = ?", (u,))
     row = c.fetchone()
     conn.close()
-    
-    if not row:
-        raise HTTPException(status_code=400, detail="User does not exist! Please register first.")
-    
-    if row[0] != hash_pw(p):
-        raise HTTPException(status_code=400, detail="Incorrect password! Please try again.")
-        
+    if not row or row[0] != hash_pw(p):
+        raise HTTPException(status_code=400, detail="Invalid username or password!")
     return {"status": "ok"}
 
 @app.post("/api/cancel")
@@ -431,7 +433,7 @@ async def cancel_task():
     add_log("🛑 Task cancellation requested by user!", True)
     if CURRENT_SUBPROCESS:
         try: CURRENT_SUBPROCESS.kill()
-        except Exception: pass
+        except: pass
     return {"status": "cancelling"}
 
 @app.post("/api/kill")
@@ -443,7 +445,7 @@ async def kill_workflow():
     asyncio.create_task(shutdown_task())
     return {"status": "killed"}
 
-# ----------------- Downloader & 8-bit YUV420P Transcoder Core -----------------
+# ----------------- Downloader & Transcoder Engine -----------------
 
 def is_media_file(filename):
     ext = os.path.splitext(filename)[1].lower()
@@ -513,12 +515,7 @@ def get_media_duration(file_path):
 async def run_ffmpeg_with_live_progress_async(cmd, total_duration, label):
     global CURRENT_SUBPROCESS, CANCEL_REQUESTED
     full_cmd = list(cmd) + ["-progress", "pipe:1", "-nostats", "-threads", "0"]
-    
-    process = await asyncio.create_subprocess_exec(
-        *full_cmd,
-        stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.DEVNULL
-    )
+    process = await asyncio.create_subprocess_exec(*full_cmd, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
     CURRENT_SUBPROCESS = process
     last_pct = 0
 
@@ -529,29 +526,22 @@ async def run_ffmpeg_with_live_progress_async(cmd, total_duration, label):
             break
 
         line_bytes = await process.stdout.readline()
-        if not line_bytes:
-            break
-
+        if not line_bytes: break
         line = line_bytes.decode('utf-8', errors='ignore').strip()
         curr_sec = None
 
         if line.startswith("out_time_us="):
             try: curr_sec = int(line.split("=")[1]) / 1000000.0
-            except Exception: pass
-        elif line.startswith("out_time_ms="):
-            try: curr_sec = int(line.split("=")[1]) / 1000000.0
-            except Exception: pass
+            except: pass
         elif line.startswith("out_time="):
             try:
-                t_str = line.split("=")[1].strip()
-                p = t_str.split(":")
-                if len(p) == 3:
-                    curr_sec = float(p[0]) * 3600 + float(p[1]) * 60 + float(p[2])
-            except Exception: pass
+                p = line.split("=")[1].strip().split(":")
+                if len(p) == 3: curr_sec = float(p[0]) * 3600 + float(p[1]) * 60 + float(p[2])
+            except: pass
 
         if curr_sec is not None and total_duration > 0:
             pct = min((curr_sec / total_duration) * 100.0, 100.0)
-            if pct - last_pct >= 1.0 or pct >= 100.0:
+            if pct - last_pct >= 2.0 or pct >= 100.0:
                 last_pct = pct
                 STATE["percent"] = pct
                 STATE["task_label"] = f"{label}: {pct:.1f}%"
@@ -584,21 +574,16 @@ async def convert_to_mp3(file_path, audio_quality="320k"):
 
 def get_video_compression_profile(target_h):
     h = int(target_h)
-    if h <= 260:
-        return {"crf": "27", "audio_br": "96k"}
-    elif h <= 360:
-        return {"crf": "26", "audio_br": "112k"}
-    elif h <= 480:
-        return {"crf": "24", "audio_br": "128k"}
-    elif h <= 720:
-        return {"crf": "23", "audio_br": "128k"}
-    else:
-        return {"crf": "22", "audio_br": "160k"}
+    if h <= 260: return {"crf": "27", "audio_br": "96k"}
+    elif h <= 360: return {"crf": "26", "audio_br": "112k"}
+    elif h <= 480: return {"crf": "24", "audio_br": "128k"}
+    elif h <= 720: return {"crf": "23", "audio_br": "128k"}
+    else: return {"crf": "22", "audio_br": "160k"}
 
 async def convert_video_resolution(file_path, target_height):
     if not str(target_height).isdigit(): return file_path
     target_h = int(target_height)
-    dur, w, h, thumb = get_video_metadata(file_path)
+    dur, w, h, _ = get_video_metadata(file_path)
     
     add_log(f"🎬 Transcoding video to {target_h}p (8-bit Universal YUV420P)...")
     total_dur = dur if dur > 0 else get_media_duration(file_path)
@@ -607,7 +592,6 @@ async def convert_video_resolution(file_path, target_height):
     out_res = os.path.join(base_dir, f"{base_name}_{target_h}p.mp4")
     
     profile = get_video_compression_profile(target_h)
-    
     cmd = [
         "ffmpeg", "-y", "-i", file_path,
         "-vf", f"scale=-2:{target_h}",
@@ -627,6 +611,27 @@ async def convert_video_resolution(file_path, target_height):
         return out_res
     return file_path
 
+async def apply_watermark(file_path, text):
+    if not text: return file_path
+    add_log(f"🏷️ Applying Watermark: '{text}'...")
+    dur, w, h, _ = get_video_metadata(file_path)
+    base_dir = os.path.dirname(file_path)
+    out_wm = os.path.join(base_dir, "wm_" + os.path.basename(file_path))
+
+    vf_filter = f"drawtext=text='{text}':x=w-tw-20:y=h-th-20:fontsize=24:fontcolor=white@0.85:shadowcolor=black@0.6:shadowx=2:shadowy=2"
+    cmd = [
+        "ffmpeg", "-y", "-i", file_path,
+        "-vf", vf_filter,
+        "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
+        "-c:a", "copy", out_wm
+    ]
+    success = await run_ffmpeg_with_live_progress_async(cmd, dur, "Adding Watermark")
+    if success and os.path.exists(out_wm) and os.path.getsize(out_wm) > 1000:
+        try: os.remove(file_path)
+        except: pass
+        return out_wm
+    return file_path
+
 def modify_file_metadata(file_path):
     try:
         ext = os.path.splitext(file_path)[1].lower()
@@ -640,17 +645,37 @@ def modify_file_metadata(file_path):
                 f.write(b"\x00")
     except Exception: pass
 
-async def download_file_with_progress(url, output_dir="downloads"):
-    global CANCEL_REQUESTED
+async def download_file_universal(url, output_dir="downloads", cookies_txt=None):
+    global CANCEL_REQUESTED, CURRENT_SUBPROCESS
     os.makedirs(output_dir, exist_ok=True)
-    domain = urlparse(url).netloc
-    
-    headers = {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
-        'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-        'Referer': f"https://{domain}/"
-    }
+    loop = asyncio.get_running_loop()
 
+    # ১. টরেন্ট ও ম্যাগনেট লিঙ্ক হ্যান্ডলার
+    if url.startswith("magnet:?") or url.endswith(".torrent"):
+        add_log("🧲 Torrent/Magnet link detected. Starting aria2c...")
+        cmd = ["aria2c", "--dir", output_dir, "--seed-time=0", "--max-connection-per-server=16", "--split=16", url]
+        process = await asyncio.create_subprocess_exec(*cmd, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
+        CURRENT_SUBPROCESS = process
+        while True:
+            if CANCEL_REQUESTED:
+                process.kill()
+                return None
+            line = await process.stdout.readline()
+            if not line: break
+            line_str = line.decode('utf-8', errors='ignore')
+            if "%" in line_str:
+                m = re.search(r'\((\d+)%\)', line_str)
+                if m:
+                    pct = float(m.group(1))
+                    STATE["percent"] = pct
+                    STATE["task_label"] = f"Aria2c Torrent: {pct:.1f}%"
+                    await broadcast({"type": "progress", "percent": pct, "label": STATE["task_label"]})
+        await process.wait()
+        CURRENT_SUBPROCESS = None
+        files = glob.glob(os.path.join(output_dir, "*"))
+        return files[0] if files else None
+
+    # ২. মেগা লিঙ্ক
     if "mega.nz" in url or "mega.co.nz" in url:
         add_log("☁️ Mega.nz link detected...")
         try:
@@ -658,8 +683,9 @@ async def download_file_with_progress(url, output_dir="downloads"):
             mega = Mega()
             m = mega.login()
             return await asyncio.to_thread(m.download_url, url, dest_path=output_dir)
-        except Exception as e: add_log(f"❌ Mega download failed: {e}", True)
+        except Exception as e: add_log(f"❌ Mega failed: {e}", True)
 
+    # ৩. গুগল ড্রাইভ
     if "drive.google.com" in url:
         add_log("☁️ Google Drive link detected...")
         try:
@@ -667,8 +693,9 @@ async def download_file_with_progress(url, output_dir="downloads"):
             output_file = os.path.join(output_dir, "gdrive_file")
             res = await asyncio.to_thread(gdown.download, url, output_file, quiet=False, fuzzy=True)
             if res and os.path.exists(res): return res
-        except Exception as e: add_log(f"❌ GDrive download failed: {e}", True)
+        except Exception as e: add_log(f"❌ GDrive failed: {e}", True)
 
+    # ৪. তেরাবক্স বাইপাস
     if any(k in url for k in ["terabox", "1024tera", "freeterabox", "teraboxapp"]):
         add_log("☁️ Terabox bypass processing...")
         try:
@@ -678,128 +705,78 @@ async def download_file_with_progress(url, output_dir="downloads"):
             elif "url" in res: url = res["url"]
         except Exception: pass
 
-    try:
-        add_log("🔗 Attempting direct stream download...")
-        def req_download():
-            session = cffi_requests.Session(impersonate="chrome124")
-            try:
-                r = session.get(url, headers=headers, stream=True, allow_redirects=True, timeout=40)
-                r.raise_for_status()
-                ct = r.headers.get('content-type', '').lower()
-                if 'text/html' in ct: raise Exception("HTML Webpage")
-                
-                total = int(r.headers.get('content-length', 0))
-                filename = extract_filename_from_url_or_headers(url, r.headers)
-                file_path = os.path.join(output_dir, filename)
-                dl = 0
-                last_p = 0
-                with open(file_path, 'wb') as f:
-                    for chunk in r.iter_content(chunk_size=2*1024*1024):
-                        if CANCEL_REQUESTED: raise Exception("Cancelled")
-                        if chunk:
-                            dl += len(chunk)
-                            f.write(chunk)
-                            if total:
-                                pct = (dl / total) * 100
-                                if pct - last_p >= 2 or pct >= 100:
-                                    last_p = pct
-                                    STATE["percent"] = pct
-                                    STATE["task_label"] = f"Downloading: {pct:.1f}% ({dl//(1024*1024)}/{total//(1024*1024)} MB)"
-                                    asyncio.run_coroutine_threadsafe(
-                                        broadcast({"type": "progress", "percent": pct, "label": STATE["task_label"]}),
-                                        loop
-                                    )
-                r.close()
-                return file_path
-            finally:
-                session.close()
+    # ৫. কুকিজ ফাইল প্রস্তুত করা
+    cookie_path = None
+    if cookies_txt:
+        cookie_path = os.path.join(output_dir, "cookies.txt")
+        with open(cookie_path, "w", encoding="utf-8") as f:
+            f.write(cookies_txt)
 
-        loop = asyncio.get_running_loop()
-        res = await asyncio.to_thread(req_download)
-        if res and os.path.exists(res): return res
-    except Exception:
-        add_log("ℹ️ Switching to yt-dlp extractor...")
+    # ৬. ইউটিউব ও অন্যান্য স্ট্রিমিং সাইট (Anti-Bot Bypass)
+    if any(k in url for k in ["youtube.com", "youtu.be", "facebook.com", "instagram.com", "tiktok.com", "twitter.com", "x.com"]):
+        add_log("📺 Streaming URL detected. Running yt-dlp Anti-Bot Engine...")
+        try:
+            import yt_dlp
+            last_p = 0
+            def my_hook(d):
+                nonlocal last_p
+                if CANCEL_REQUESTED: raise Exception("Cancelled")
+                if d['status'] == 'downloading':
+                    p_str = d.get('_percent_str', '0%').replace('%', '').strip()
+                    try: p = float(p_str)
+                    except: p = 0.0
+                    if p - last_p >= 2 or p >= 100:
+                        last_p = p
+                        STATE["percent"] = p
+                        STATE["task_label"] = f"Downloading: {p:.1f}% | {d.get('_speed_str', 'N/A')}"
+                        asyncio.run_coroutine_threadsafe(
+                            broadcast({"type": "progress", "percent": p, "label": STATE["task_label"]}), loop
+                        )
 
-    try:
-        import yt_dlp
-        loop = asyncio.get_running_loop()
-        last_p = 0
-        def my_hook(d):
-            nonlocal last_p
-            if CANCEL_REQUESTED: raise Exception("Cancelled")
-            if d['status'] == 'downloading':
-                p_str = d.get('_percent_str', '0%').replace('%', '').strip()
-                try: p = float(p_str)
-                except: p = 0.0
-                if p - last_p >= 2 or p >= 100:
-                    last_p = p
-                    STATE["percent"] = p
-                    speed = d.get('_speed_str', 'N/A')
-                    STATE["task_label"] = f"Downloading: {p:.1f}% | Speed: {speed}"
-                    asyncio.run_coroutine_threadsafe(
-                        broadcast({"type": "progress", "percent": p, "label": STATE["task_label"]}),
-                        loop
-                    )
+            ydl_opts = {
+                'outtmpl': os.path.join(output_dir, "%(title).100s.%(ext)s"),
+                'progress_hooks': [my_hook],
+                'format': 'bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best',
+                'nocheckcertificate': True,
+                'no_warnings': True,
+                'retries': 10,
+                'extractor_args': {
+                    'youtube': {
+                        'player_client': ['ios', 'android', 'mweb']
+                    }
+                }
+            }
+            if cookie_path and os.path.exists(cookie_path):
+                ydl_opts['cookiefile'] = cookie_path
 
-        ydl_opts = {
-            'outtmpl': os.path.join(output_dir, "%(title).100s.%(ext)s"),
-            'progress_hooks': [my_hook],
-            'format': 'best/bestvideo+bestaudio',
-            'nocheckcertificate': True,
-            'no_warnings': True,
-            'retries': 5
-        }
+            def run_ytdlp():
+                with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+                    info = ydl.extract_info(url, download=True)
+                    fname = ydl.prepare_filename(info)
+                    if os.path.exists(fname): return fname
+                    files = glob.glob(os.path.join(output_dir, "*"))
+                    return files[0] if files else None
 
-        def run_ytdlp():
-            with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-                info = ydl.extract_info(url, download=True)
-                fname = ydl.prepare_filename(info)
-                if os.path.exists(fname): return fname
-                files = glob.glob(os.path.join(output_dir, "*"))
-                return files[0] if files else None
+            res = await asyncio.to_thread(run_ytdlp)
+            if res and os.path.exists(res): return res
+        except Exception as e:
+            add_log(f"⚠️ yt-dlp engine error: {e}", True)
 
-        res = await asyncio.to_thread(run_ytdlp)
-        if res and os.path.exists(res): return res
-    except Exception as e:
-        add_log(f"⚠️ yt-dlp error: {e}")
+    # ৭. ডিরেক্ট স্ট্রিম / Aria2c এক্সিলারেটর
+    add_log("🔗 Downloading file with Aria2c...")
+    filename = extract_filename_from_url_or_headers(url)
+    output_target = os.path.join(output_dir, filename)
+    cmd = ["aria2c", "-x", "16", "-s", "16", "-d", output_dir, "-o", filename, url]
+    process = await asyncio.create_subprocess_exec(*cmd, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
+    CURRENT_SUBPROCESS = process
+    await process.wait()
+    CURRENT_SUBPROCESS = None
 
-    try:
-        def req_download_fallback():
-            session = cffi_requests.Session(impersonate="chrome124")
-            try:
-                r = session.get(url, headers=headers, stream=True, allow_redirects=True, timeout=60)
-                r.raise_for_status()
-                total = int(r.headers.get('content-length', 0))
-                filename = extract_filename_from_url_or_headers(url, r.headers)
-                file_path = os.path.join(output_dir, filename)
-                dl = 0
-                last_p = 0
-                with open(file_path, 'wb') as f:
-                    for chunk in r.iter_content(chunk_size=2*1024*1024):
-                        if CANCEL_REQUESTED: raise Exception("Cancelled")
-                        if chunk:
-                            dl += len(chunk)
-                            f.write(chunk)
-                            if total:
-                                pct = (dl / total) * 100
-                                if pct - last_p >= 2 or pct >= 100:
-                                    last_p = pct
-                                    STATE["percent"] = pct
-                                    STATE["task_label"] = f"Downloading: {pct:.1f}% ({dl//(1024*1024)}/{total//(1024*1024)} MB)"
-                                    asyncio.run_coroutine_threadsafe(
-                                        broadcast({"type": "progress", "percent": pct, "label": STATE["task_label"]}),
-                                        loop
-                                    )
-                r.close()
-                return file_path
-            finally:
-                session.close()
+    if os.path.exists(output_target): return output_target
 
-        loop = asyncio.get_running_loop()
-        return await asyncio.to_thread(req_download_fallback)
-    except Exception as e:
-        add_log(f"❌ Download failed: {e}", True)
-        return None
+    # অল্টারনেটিভ ফলব্যাক
+    files = glob.glob(os.path.join(output_dir, "*"))
+    return files[0] if files else None
 
 def process_large_file(file_path, max_size_bytes=2000*1024*1024):
     file_size = os.path.getsize(file_path)
@@ -809,14 +786,10 @@ def process_large_file(file_path, max_size_bytes=2000*1024*1024):
     file_name = os.path.splitext(os.path.basename(file_path))[0]
     
     if ext in ['.mp4', '.mkv', '.avi', '.mov', '.webm', '.flac']:
-        add_log("✂️ File > 2GB. Splitting into streamable parts...")
-        cmd_dur = ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", file_path]
-        res = subprocess.run(cmd_dur, stdout=subprocess.PIPE, text=True)
-        try: total_duration = float(res.stdout.strip())
-        except: total_duration = 0
-
+        add_log("✂️ Video exceeds 2GB. Auto-splitting into streamable parts...")
+        dur, _, _, _ = get_video_metadata(file_path)
         parts_count = math.ceil(file_size / max_size_bytes)
-        part_duration = total_duration / parts_count if total_duration > 0 else 1800
+        part_duration = dur / parts_count if dur > 0 else 1800
         output_files = []
         for i in range(parts_count):
             if CANCEL_REQUESTED: break
@@ -837,61 +810,66 @@ def process_large_file(file_path, max_size_bytes=2000*1024*1024):
 
 # ----------------- Background Worker -----------------
 
-async def background_worker(api_id, api_hash, bot_token, chat_id, urls, auto_shutdown, upload_mode, video_quality, audio_quality):
+async def background_worker(data):
     global CANCEL_REQUESTED
     CANCEL_REQUESTED = False
     STATE["is_running"] = True
+    urls = data['urls']
     STATE["total_urls"] = len(urls)
     await broadcast({"type": "status_change", "is_running": True})
 
     try:
         from pyrogram import Client
-        app_tg = Client("web_uploader_session", api_id=int(api_id), api_hash=api_hash, bot_token=bot_token, in_memory=True)
+        app_tg = Client("bot_session", api_id=int(data['api_id']), api_hash=data['api_hash'], bot_token=data['bot_token'], in_memory=True)
         await app_tg.start()
-        
-        for idx, url in enumerate(urls, 1):
-            if CANCEL_REQUESTED:
-                add_log("🛑 Process cancelled by user!", True)
-                break
 
+        # অপশনাল ইনলাইন বাটন
+        reply_markup = None
+        if data.get('btn_name') and data.get('btn_url'):
+            reply_markup = InlineKeyboardMarkup([[InlineKeyboardButton(data['btn_name'], url=data['btn_url'])]])
+
+        for idx, url in enumerate(urls, 1):
+            if CANCEL_REQUESTED: break
             STATE["current_url_index"] = idx
             add_log(f"\n==========================================")
-            add_log(f"🔄 Processing ({idx}/{len(urls)}): {url}")
+            add_log(f"🔄 Processing [{idx}/{len(urls)}]: {url}")
             add_log(f"==========================================")
-            
-            if idx > 1:
-                add_log("⏳ Cooldown delay (3s)...")
-                await asyncio.sleep(3)
 
             download_dir = f"temp_task_{idx}"
             os.makedirs(download_dir, exist_ok=True)
-            
+
             try:
-                raw_file = await download_file_with_progress(url, output_dir=download_dir)
+                # ১. ডাউনলোড
+                raw_file = await download_file_universal(url, output_dir=download_dir, cookies_txt=data.get('cookies_txt'))
                 if CANCEL_REQUESTED: break
 
                 if raw_file and os.path.exists(raw_file):
+                    # ২. কনভার্সন অপশনস (যদি সিলেক্ট করা থাকে)
                     if is_media_file(raw_file):
-                        if upload_mode == "audio":
-                            raw_file = await convert_to_mp3(raw_file, audio_quality)
-                        elif upload_mode == "video" and video_quality != "original":
-                            raw_file = await convert_video_resolution(raw_file, video_quality)
+                        if data.get('upload_mode') == "audio":
+                            raw_file = await convert_to_mp3(raw_file, data.get('audio_quality', '320k'))
+                        elif data.get('upload_mode') == "video" and data.get('video_quality') != "original":
+                            raw_file = await convert_video_resolution(raw_file, data.get('video_quality'))
+
+                    # ৩. অপশনাল ওয়াটারমার্ক
+                    if data.get('watermark_text') and is_media_file(raw_file) and data.get('upload_mode') != "audio":
+                        raw_file = await apply_watermark(raw_file, data['watermark_text'])
 
                     if CANCEL_REQUESTED: break
 
-                    raw_size_mb = os.path.getsize(raw_file) / (1024 * 1024)
-                    add_log(f"📦 File Ready: {os.path.basename(raw_file)} ({raw_size_mb:.2f} MB)")
-                    
+                    # ৪. মেটাডাটা ক্লিনিং
                     modify_file_metadata(raw_file)
+
+                    # ৫. ২ জিবি স্প্লিটার চেকার
                     files_to_upload, mode = process_large_file(raw_file)
-                    
+
+                    # ৬. টেলিগ্রামে আপলোড
                     for p_idx, f_path in enumerate(files_to_upload, 1):
                         if CANCEL_REQUESTED: break
-
                         p_size_mb = os.path.getsize(f_path) / (1024 * 1024)
                         fname = os.path.basename(f_path)
                         add_log(f"📤 Uploading ({p_idx}/{len(files_to_upload)}): {fname}")
-                        
+
                         last_pct = 0
                         async def progress_cb(current, total):
                             nonlocal last_pct
@@ -900,7 +878,7 @@ async def background_worker(api_id, api_hash, bot_token, chat_id, urls, auto_shu
                             if pct - last_pct >= 2 or pct >= 100:
                                 last_pct = pct
                                 STATE["percent"] = pct
-                                STATE["task_label"] = f"Uploading ({p_idx}/{len(files_to_upload)}): {pct:.1f}% ({current//(1024*1024)}/{total//(1024*1024)} MB)"
+                                STATE["task_label"] = f"Uploading: {pct:.1f}% ({current//(1024*1024)}/{total//(1024*1024)} MB)"
                                 await broadcast({"type": "progress", "percent": pct, "label": STATE["task_label"]})
 
                         caption = f"<b>File:</b> <code>{fname}</code>\n<b>Size:</b> {p_size_mb:.2f} MB"
@@ -908,28 +886,31 @@ async def background_worker(api_id, api_hash, bot_token, chat_id, urls, auto_shu
 
                         ext = os.path.splitext(f_path)[1].lower()
 
-                        if upload_mode == "audio" or ext == ".mp3":
+                        if data.get('upload_mode') == "audio" or ext == ".mp3":
                             await app_tg.send_audio(
-                                chat_id=chat_id, audio=f_path, caption=caption,
-                                title=os.path.splitext(fname)[0], progress=progress_cb
+                                chat_id=data['chat_id'], audio=f_path, caption=caption,
+                                title=os.path.splitext(fname)[0], reply_markup=reply_markup, progress=progress_cb
                             )
                         elif ext in ['.mp4', '.mkv', '.webm', '.mov', '.avi']:
                             duration, width, height, thumb = get_video_metadata(f_path)
                             await app_tg.send_video(
-                                chat_id=chat_id, video=f_path, caption=caption,
+                                chat_id=data['chat_id'], video=f_path, caption=caption,
                                 duration=duration, width=width, height=height, thumb=thumb,
-                                supports_streaming=True, progress=progress_cb
+                                supports_streaming=True, reply_markup=reply_markup, progress=progress_cb
                             )
                             if thumb and os.path.exists(thumb): os.remove(thumb)
                         else:
-                            await app_tg.send_document(chat_id=chat_id, document=f_path, caption=caption, progress=progress_cb)
+                            await app_tg.send_document(
+                                chat_id=data['chat_id'], document=f_path, caption=caption,
+                                reply_markup=reply_markup, progress=progress_cb
+                            )
 
                         add_log(f"✅ Upload completed: {fname}")
                 else:
                     add_log("❌ Failed to download file!", True)
 
-            except Exception as ex:
-                add_log(f"❌ Task stopped/failed: {str(ex)}", is_error=True)
+            except Exception as e:
+                add_log(f"❌ Task stopped/failed: {str(e)}", is_error=True)
             finally:
                 if os.path.exists(download_dir):
                     shutil.rmtree(download_dir)
@@ -937,10 +918,10 @@ async def background_worker(api_id, api_hash, bot_token, chat_id, urls, auto_shu
 
         await app_tg.stop()
         if not CANCEL_REQUESTED:
-            add_log("🎉 All URLs processed and uploaded successfully!")
+            add_log("🎉 All Tasks Completed Successfully!")
 
-    except Exception as e:
-        add_log(f"❌ System error: {str(e)}", is_error=True)
+    except Exception as ex:
+        add_log(f"❌ Fatal System Error: {str(ex)}", True)
     finally:
         STATE["is_running"] = False
         STATE["percent"] = 100.0 if not CANCEL_REQUESTED else 0.0
@@ -948,35 +929,21 @@ async def background_worker(api_id, api_hash, bot_token, chat_id, urls, auto_shu
         CANCEL_REQUESTED = False
         await broadcast({"type": "status_change", "is_running": False})
 
-        if auto_shutdown and not CANCEL_REQUESTED:
+        if data.get('auto_shutdown') and not CANCEL_REQUESTED:
             add_log("🛑 Auto-shutdown triggered: Workflow stopping in 10s...")
             for _ in range(10): await asyncio.sleep(1)
             os._exit(0)
 
 @app.post("/api/start")
 async def start_task(request: Request):
-    if STATE["is_running"]:
-        return {"error": "A task is already running! Please wait or cancel it."}
-    
+    if STATE["is_running"]: return {"error": "A task is already running!"}
     data = await request.json()
-    raw_input = data.get("file_urls", "")
-    raw_segments = re.split(r'[\n,]+', raw_input)
-    urls = [s.strip() for s in raw_segments if s.strip().startswith('http')]
-    
-    if not urls:
-        return {"error": "No valid URL found!"}
+    raw_segments = re.split(r'[\n,]+', data.get("file_urls", ""))
+    urls = [s.strip() for s in raw_segments if s.strip().startswith(('http', 'magnet:'))]
+    if not urls: return {"error": "No valid URL or Magnet link found!"}
 
-    asyncio.create_task(background_worker(
-        api_id=data['api_id'],
-        api_hash=data['api_hash'],
-        bot_token=data['bot_token'],
-        chat_id=data['chat_id'],
-        urls=urls,
-        auto_shutdown=data.get('auto_shutdown', False),
-        upload_mode=data.get('upload_mode', 'original'),
-        video_quality=data.get('video_quality', 'original'),
-        audio_quality=data.get('audio_quality', '320k')
-    ))
+    data['urls'] = urls
+    asyncio.create_task(background_worker(data))
     return {"status": "started"}
 
 @app.websocket("/ws")
@@ -985,8 +952,7 @@ async def ws_endpoint(ws: WebSocket):
     active_sockets.add(ws)
     await ws.send_json({"type": "init", "state": STATE})
     try:
-        while True:
-            await ws.receive_text()
+        while True: await ws.receive_text()
     except WebSocketDisconnect:
         active_sockets.discard(ws)
 
