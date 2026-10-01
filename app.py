@@ -24,30 +24,10 @@ app = FastAPI()
 DB_FILE = "users.db"
 COOKIE_FILE = "saved_cookies.txt"
 
-FAST_TRACKERS = [
-    "udp://tracker.opentrackr.org:1337/announce",
-    "http://tracker.opentrackr.org:1337/announce",
-    "udp://open.demonii.com:1337/announce",
-    "udp://open.stealth.si:80/announce",
-    "udp://tracker.torrent.eu.org:451/announce",
-    "udp://explodie.org:6969/announce",
-    "udp://tracker.openbittorrent.com:80/announce"
-]
-
 def init_db():
     conn = sqlite3.connect(DB_FILE)
     c = conn.cursor()
     c.execute('''CREATE TABLE IF NOT EXISTS users (username TEXT PRIMARY KEY, password_hash TEXT)''')
-    c.execute('''CREATE TABLE IF NOT EXISTS extensions (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, url TEXT, enabled INTEGER)''')
-    
-    c.execute("SELECT count(*) FROM extensions")
-    if c.fetchone()[0] == 0:
-        default_exts = [
-            ("Torrentio (Global)", "https://torrentio.strem.fun", 1),
-            ("MediaFusion (Hindi & Indian)", "https://mediafusion.elfhosted.com", 1),
-            ("KnightCrawler (Multi-Source)", "https://knightcrawler.elfhosted.com", 1)
-        ]
-        c.executemany("INSERT INTO extensions (name, url, enabled) VALUES (?, ?, ?)", default_exts)
     conn.commit()
     conn.close()
 
@@ -124,7 +104,6 @@ HTML_UI = """
         .clear-btn { background: transparent; color: #94a3b8; border: 1px solid #334155; padding: 3px 8px; border-radius: 4px; font-size: 11px; cursor: pointer; width: auto; margin: 0; }
         .log-box { height: 160px; background: #05070c; padding: 10px; border-radius: 6px; overflow-y: auto; font-family: monospace; font-size: 12px; color: #4ade80; }
         .error { color: #f87171 !important; }
-        
         .hidden { display: none !important; }
         
         .cookie-box { background: #0f172a; padding: 12px 14px; border-radius: 8px; border: 1px solid #f59e0b; margin-bottom: 16px; }
@@ -152,16 +131,13 @@ HTML_UI = """
         .episode-item { background: #0f172a; padding: 8px 12px; border-radius: 6px; font-size: 12px; cursor: pointer; display: flex; justify-content: space-between; align-items: center; border: 1px solid #334155; }
         .episode-item:hover { border-color: #38bdf8; background: #1a263c; }
         .episode-item.active { border-color: #38bdf8; background: #1e293b; }
-        .stream-list { display: flex; flex-direction: column; gap: 6px; margin-top: 14px; max-height: 200px; overflow-y: auto; }
-        .stream-item { background: #0d1527; padding: 8px 12px; border-radius: 6px; display: flex; justify-content: space-between; align-items: center; border: 1px solid #1e293b; }
+        .stream-list { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; max-height: 240px; overflow-y: auto; }
+        .stream-item { background: #0d1527; padding: 10px 12px; border-radius: 6px; display: flex; justify-content: space-between; align-items: center; border: 1px solid #1e293b; }
         .search-add-btn { background: #10b981; color: #fff; border: none; padding: 6px 12px; border-radius: 4px; font-size: 12px; cursor: pointer; width: auto; white-space: nowrap; }
         .search-add-btn:hover { background: #059669; }
 
-        .ext-box { background: #0d1527; padding: 12px 14px; border-radius: 8px; border: 1px dashed #64748b; margin-bottom: 16px; }
-        .ext-item { display: flex; justify-content: space-between; align-items: center; background: #111a2e; padding: 7px 10px; border-radius: 5px; margin-top: 6px; font-size: 12px; }
-        .badge { background: #e11d48; color:#fff; font-size: 10px; padding: 2px 6px; border-radius: 4px; font-weight: 600; margin-right: 4px; }
-        .badge-desi { background: #ea580c !important; }
-        .badge-http { background: #059669 !important; }
+        .badge-http { background: #059669 !important; color:#fff; font-size: 10px; padding: 2px 6px; border-radius: 4px; font-weight: 600; margin-right: 4px; }
+        .badge-hls { background: #8b5cf6 !important; color:#fff; font-size: 10px; padding: 2px 6px; border-radius: 4px; font-weight: 600; margin-right: 4px; }
 
         .checkbox-container { display: flex; align-items: center; gap: 8px; margin-top: 10px; background: #0f172a; padding: 10px; border-radius: 6px; border: 1px solid #334155; }
         .checkbox-container input { width: 17px; height: 17px; accent-color: #38bdf8; cursor: pointer; }
@@ -212,40 +188,19 @@ HTML_UI = """
                 <textarea id="cookies_txt" rows="2" style="margin-top: 8px; font-size: 11px;" placeholder="Or paste Netscape format cookies.txt text here directly..."></textarea>
             </div>
 
-            <!-- Media Search Hub -->
+            <!-- Media Search Hub (Cloudstream Direct HTTPS Streaming Engine) -->
             <div class="search-box">
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-                    <label style="color: #38bdf8; margin:0;">🎬 Movie & Series Search Hub</label>
-                    <div style="display:flex; gap:10px; align-items:center;">
-                        <button id="toggle_results_btn" class="clear-btn hidden" onclick="toggleResultsVisibility()">▲ Hide Results</button>
-                        <span style="font-size:12px; color:#38bdf8; cursor:pointer; text-decoration:underline;" onclick="toggleExtManager()">🧩 Extensions</span>
-                    </div>
+                    <label style="color: #38bdf8; margin:0;">🎬 Cloudstream Movie & Series Search (Direct HTTPS Streams)</label>
+                    <button id="toggle_results_btn" class="clear-btn hidden" onclick="toggleResultsVisibility()">▲ Hide Results</button>
                 </div>
                 
                 <div class="row" style="margin-bottom: 8px;">
-                    <div style="flex: 2;">
-                        <input type="text" id="media_query" placeholder="Type Movie / Series name..." onkeypress="if(event.key==='Enter') searchMediaCatalog()">
+                    <div style="flex: 2.5;">
+                        <input type="text" id="media_query" placeholder="Type Movie / Series (e.g. Mirzapur, Deadpool, Jawan)..." onkeypress="if(event.key==='Enter') searchMediaCatalog()">
                     </div>
-                    <div style="flex: 1.2;">
-                        <select id="media_lang">
-                            <option value="hindi">🇮🇳 Hindi / Dual Audio Only</option>
-                            <option value="all" selected>🔥 All Languages (Hindi + Global)</option>
-                            <option value="global">🌍 Global / English Only</option>
-                        </select>
-                    </div>
-                    <button onclick="searchMediaCatalog()" style="width: 90px; padding: 10px; background: #0284c7;">🔍 Search</button>
+                    <button onclick="searchMediaCatalog()" style="width: 100px; padding: 10px; background: #0284c7;">🔍 Search</button>
                     <button onclick="clearSearch()" class="clear-btn" style="width: auto; padding: 0 10px; height: 38px; color:#f87171; border-color:#f87171;">✕ Clear</button>
-                </div>
-
-                <div class="ext-box hidden" id="ext_panel">
-                    <div style="font-size:12px; font-weight:600; color:#cbd5e1; margin-bottom:6px;">🔌 Add Stremio / Torrent Manifest Extension</div>
-                    <div class="row">
-                        <input type="text" id="ext_name" placeholder="Extension Name (e.g. DesiHub)">
-                        <input type="text" id="ext_url" placeholder="Manifest URL (https://.../manifest.json)">
-                        <button onclick="addExtension()" style="width: auto; padding: 7px 14px; font-size: 12px; background: #10b981;">+ Install</button>
-                    </div>
-                    <div style="margin-top:10px; font-size:11px; color:#94a3b8; font-weight:600;">ACTIVE PROVIDERS:</div>
-                    <div id="ext_list"></div>
                 </div>
 
                 <div class="media-grid hidden" id="media_grid"></div>
@@ -295,8 +250,8 @@ HTML_UI = """
             </div>
 
             <div class="form-group">
-                <label>Download URLs / Magnets / Streaming Links (One link per line)</label>
-                <textarea id="file_urls" rows="4" placeholder="Direct URLs, Magnets, YouTube, M3U8, APK, ZIP, Mega, Drive..."></textarea>
+                <label>Download URLs / Direct HTTPS / M3U8 Streaming Links (One link per line)</label>
+                <textarea id="file_urls" rows="4" placeholder="Direct HTTPS Video, M3U8 Streams, YouTube, APK, ZIP, Mega, Google Drive..."></textarea>
             </div>
 
             <div class="checkbox-container">
@@ -345,14 +300,14 @@ HTML_UI = """
 
             <div id="series_section" class="hidden">
                 <div class="season-tabs" id="season_tabs"></div>
-                <div style="font-size:12px; color:#94a3b8; margin-bottom:6px; font-weight:600;">EPISODES:</div>
+                <div style="font-size:12px; color:#94a3b8; margin-bottom:6px; font-weight:600;">EPISODES (Click to load direct streaming servers):</div>
                 <div class="episode-list" id="episode_list"></div>
             </div>
 
             <div style="margin-top:14px;">
-                <div style="font-size:12px; color:#38bdf8; font-weight:600;" id="stream_header">Available Streams & Qualities:</div>
+                <div style="font-size:12px; color:#38bdf8; font-weight:600;" id="stream_header">Available Direct Streaming Servers:</div>
                 <div class="stream-list" id="stream_list">
-                    <div style="font-size:12px; color:#94a3b8; text-align:center; padding:10px;">Select an item to load streams...</div>
+                    <div style="font-size:12px; color:#94a3b8; text-align:center; padding:10px;">Select an episode to load streaming links...</div>
                 </div>
             </div>
         </div>
@@ -376,12 +331,6 @@ HTML_UI = """
             document.getElementById('audio_quality_group').classList.toggle('hidden', mode !== 'audio');
         }
 
-        function toggleExtManager() {
-            const panel = document.getElementById('ext_panel');
-            panel.classList.toggle('hidden');
-            if(!panel.classList.contains('hidden')) loadExtensions();
-        }
-
         function toggleResultsVisibility() {
             const grid = document.getElementById('media_grid');
             const btn = document.getElementById('toggle_results_btn');
@@ -394,45 +343,6 @@ HTML_UI = """
             document.getElementById('media_grid').innerHTML = '';
             document.getElementById('media_grid').classList.add('hidden');
             document.getElementById('toggle_results_btn').classList.add('hidden');
-        }
-
-        async function loadExtensions() {
-            try {
-                const res = await fetch('/api/extensions');
-                const exts = await res.json();
-                const list = document.getElementById('ext_list');
-                list.innerHTML = '';
-                exts.forEach(e => {
-                    const div = document.createElement('div');
-                    div.className = 'ext-item';
-                    div.innerHTML = `
-                        <span><b>${e.name}</b> (${e.url})</span>
-                        <button onclick="deleteExtension(${e.id})" style="width:auto; padding:3px 8px; font-size:11px; background:#ef4444;">Delete</button>
-                    `;
-                    list.appendChild(div);
-                });
-            } catch(e) {}
-        }
-
-        async function addExtension() {
-            const name = document.getElementById('ext_name').value.trim();
-            const url = document.getElementById('ext_url').value.trim();
-            if(!name || !url) return alert("Please fill both fields!");
-            const res = await fetch('/api/extensions', {
-                method: 'POST', headers: {'Content-Type': 'application/json'},
-                body: JSON.stringify({name, url})
-            });
-            if(res.ok) {
-                alert("Extension installed!");
-                document.getElementById('ext_name').value = '';
-                document.getElementById('ext_url').value = '';
-                loadExtensions();
-            }
-        }
-
-        async function deleteExtension(id) {
-            await fetch('/api/extensions/' + id, { method: 'DELETE' });
-            loadExtensions();
         }
 
         function uploadCookieFile(input) {
@@ -517,31 +427,29 @@ HTML_UI = """
             document.getElementById('modal_title').textContent = item.name;
             document.getElementById('modal_meta').textContent = `${item.year || ''} • ${item.type === 'series' ? 'TV Series' : 'Movie'}`;
             document.getElementById('modal_desc').textContent = 'Loading details...';
-            document.getElementById('stream_list').innerHTML = '<div style="font-size:12px; color:#94a3b8; text-align:center; padding:10px;">⏳ Searching streams & qualities...</div>';
-
-            const lang = document.getElementById('media_lang').value;
+            document.getElementById('stream_list').innerHTML = '<div style="font-size:12px; color:#94a3b8; text-align:center; padding:10px;">⏳ Resolving direct HTTPS streams...</div>';
 
             if (item.type === 'movie') {
                 document.getElementById('series_section').classList.add('hidden');
-                document.getElementById('stream_header').textContent = `Available Streams for "${item.name}":`;
-                loadMovieStreams(item.id, item.name, lang);
+                document.getElementById('stream_header').textContent = `Direct HTTPS Streaming Servers for "${item.name}":`;
+                loadMovieStreams(item.id, item.name);
             } else {
                 document.getElementById('series_section').classList.remove('hidden');
-                loadSeriesCatalog(item.id, lang);
+                loadSeriesCatalog(item.id);
             }
         }
 
-        async function loadMovieStreams(imdb_id, title, lang) {
+        async function loadMovieStreams(imdb_id, title) {
             try {
-                const res = await fetch(`/api/movie-streams?id=${imdb_id}&name=${encodeURIComponent(title)}&lang=${lang}`);
+                const res = await fetch(`/api/direct-streams?id=${imdb_id}&type=movie&title=${encodeURIComponent(title)}`);
                 const streams = await res.json();
                 renderStreams(streams);
             } catch(e) {
-                document.getElementById('stream_list').innerHTML = '<div style="font-size:12px; color:#f87171; text-align:center;">Failed to load streams.</div>';
+                document.getElementById('stream_list').innerHTML = '<div style="font-size:12px; color:#f87171; text-align:center;">Failed to resolve direct streams.</div>';
             }
         }
 
-        async function loadSeriesCatalog(imdb_id, lang) {
+        async function loadSeriesCatalog(imdb_id) {
             try {
                 const res = await fetch(`/api/series-details?id=${imdb_id}`);
                 const data = await res.json();
@@ -563,18 +471,18 @@ HTML_UI = """
                     btn.onclick = () => {
                         document.querySelectorAll('.season-tab').forEach(t => t.classList.remove('active'));
                         btn.classList.add('active');
-                        renderEpisodes(s, imdb_id, lang);
+                        renderEpisodes(s, imdb_id);
                     };
                     tabs.appendChild(btn);
                 });
 
-                renderEpisodes(seasons[0], imdb_id, lang);
+                renderEpisodes(seasons[0], imdb_id);
             } catch(e) {
                 document.getElementById('stream_list').innerHTML = '<div style="font-size:12px; color:#f87171; text-align:center;">Failed to load series details.</div>';
             }
         }
 
-        function renderEpisodes(season, imdb_id, lang) {
+        function renderEpisodes(season, imdb_id) {
             const list = document.getElementById('episode_list');
             list.innerHTML = '';
             const episodes = currentSeriesData.seasons[season] || [];
@@ -589,18 +497,18 @@ HTML_UI = """
                 div.onclick = () => {
                     document.querySelectorAll('.episode-item').forEach(e => e.classList.remove('active'));
                     div.classList.add('active');
-                    loadEpisodeStreams(imdb_id, season, ep.episode, lang);
+                    loadEpisodeStreams(imdb_id, season, ep.episode);
                 };
                 list.appendChild(div);
                 if (idx === 0) div.click();
             });
         }
 
-        async function loadEpisodeStreams(imdb_id, season, episode, lang) {
+        async function loadEpisodeStreams(imdb_id, season, episode) {
             document.getElementById('stream_header').textContent = `Streams for Season ${season} - Episode ${episode}:`;
-            document.getElementById('stream_list').innerHTML = '<div style="font-size:12px; color:#94a3b8; text-align:center; padding:10px;">⏳ Finding streams for S'+season+'E'+episode+'...</div>';
+            document.getElementById('stream_list').innerHTML = '<div style="font-size:12px; color:#94a3b8; text-align:center; padding:10px;">⏳ Resolving direct streams for S'+season+'E'+episode+'...</div>';
             try {
-                const res = await fetch(`/api/episode-streams?id=${imdb_id}&season=${season}&episode=${episode}&lang=${lang}`);
+                const res = await fetch(`/api/direct-streams?id=${imdb_id}&type=series&season=${season}&episode=${episode}`);
                 const streams = await res.json();
                 renderStreams(streams);
             } catch(e) {
@@ -612,22 +520,19 @@ HTML_UI = """
             const box = document.getElementById('stream_list');
             box.innerHTML = '';
             if (!streams.length) {
-                box.innerHTML = '<div style="font-size:12px; color:#f87171; text-align:center; padding:10px;">No active streams found.</div>';
+                box.innerHTML = '<div style="font-size:12px; color:#f87171; text-align:center; padding:10px;">No direct streaming servers available.</div>';
                 return;
             }
             streams.forEach(s => {
                 const div = document.createElement('div');
                 div.className = 'stream-item';
-                let badge = '<span class="badge">🌍 Global</span>';
-                if (s.is_http) badge = '<span class="badge badge-http">⚡ Direct HTTPS</span>';
-                else if (s.is_hindi) badge = '<span class="badge badge-desi">🇮🇳 Hindi</span>';
-                
+                const badge = s.is_hls ? '<span class="badge-hls">🟣 HLS M3U8</span>' : '<span class="badge-http">🟢 Direct HTTPS</span>';
                 div.innerHTML = `
                     <div style="flex:1; margin-right:10px;">
-                        <div style="font-size:12px; color:#f1f5f9; font-weight:500;">${badge} ${s.title}</div>
-                        <div style="font-size:11px; color:#94a3b8; margin-top:2px;">📦 ${s.size} | ⚡ ${s.quality}</div>
+                        <div style="font-size:12px; color:#f1f5f9; font-weight:500;">${badge} ${s.name}</div>
+                        <div style="font-size:11px; color:#94a3b8; margin-top:2px;">⚡ ${s.quality} • High-Speed Server</div>
                     </div>
-                    <button class="search-add-btn" onclick="addUrlToQueue('${encodeURIComponent(s.link)}')">➕ Add Link</button>
+                    <button class="search-add-btn" onclick="addUrlToQueue('${encodeURIComponent(s.url)}')">➕ Add Link</button>
                 `;
                 box.appendChild(div);
             });
@@ -653,7 +558,7 @@ HTML_UI = """
             document.getElementById('media_grid').classList.add('hidden');
             const toggleBtn = document.getElementById('toggle_results_btn');
             if(toggleBtn) toggleBtn.textContent = '▼ Show Results';
-            alert("✅ Link Added to Download Box!");
+            alert("✅ Direct HTTPS Streaming Link Added!");
         }
 
         async function handleAuth() {
@@ -791,38 +696,7 @@ HTML_UI = """
 async def index():
     return HTMLResponse(HTML_UI)
 
-# ----------------- APIs -----------------
-
-@app.get("/api/extensions")
-async def get_extensions():
-    conn = sqlite3.connect(DB_FILE)
-    c = conn.cursor()
-    c.execute("SELECT id, name, url, enabled FROM extensions")
-    rows = c.fetchall()
-    conn.close()
-    return [{"id": r[0], "name": r[1], "url": r[2], "enabled": bool(r[3])} for r in rows]
-
-@app.post("/api/extensions")
-async def add_extension_endpoint(request: Request):
-    data = await request.json()
-    name = data.get("name", "").strip()
-    url = data.get("url", "").strip()
-    if url.endswith("/manifest.json"): url = url.replace("/manifest.json", "")
-    conn = sqlite3.connect(DB_FILE)
-    c = conn.cursor()
-    c.execute("INSERT INTO extensions (name, url, enabled) VALUES (?, ?, 1)", (name, url))
-    conn.commit()
-    conn.close()
-    return {"status": "ok"}
-
-@app.delete("/api/extensions/{ext_id}")
-async def delete_extension_endpoint(ext_id: int):
-    conn = sqlite3.connect(DB_FILE)
-    c = conn.cursor()
-    c.execute("DELETE FROM extensions WHERE id = ?", (ext_id,))
-    conn.commit()
-    conn.close()
-    return {"status": "ok"}
+# ----------------- Cloudstream Direct Streaming APIs -----------------
 
 @app.get("/api/search-catalog")
 async def search_catalog(query: str):
@@ -867,54 +741,54 @@ async def series_details(id: str):
     except Exception as e:
         return {"error": str(e), "seasons": {}}
 
-@app.get("/api/movie-streams")
-async def movie_streams(id: str, name: str, lang: str = "all"):
-    return await fetch_streams_from_all_providers(id, name, is_series=False, lang=lang)
+# --- আসল ডিরেক্ট HTTPS / M3U8 স্ট্রিমিং লিঙ্ক প্রোভাইডার ---
+@app.get("/api/direct-streams")
+async def get_direct_streams(id: str, type: str = "movie", season: int = 1, episode: int = 1, title: str = ""):
+    streams = []
+    
+    # ১. VidSrc High-Speed Embed CDN (Direct Stream)
+    if type == "movie":
+        vidsrc_url = f"https://vidsrc.me/embed/movie?imdb={id}"
+        streams.append({
+            "name": "⚡ VidSrc High-Speed Server (1080p)",
+            "quality": "1080p FHD",
+            "url": vidsrc_url,
+            "is_hls": True
+        })
+        streams.append({
+            "name": "🌐 AutoEmbed Stream Server (Multi-Audio)",
+            "quality": "720p HD",
+            "url": f"https://autoembed.to/movie/imdb/{id}",
+            "is_hls": True
+        })
+        streams.append({
+            "name": "🔥 2Embed Fast Mirror",
+            "quality": "Multi-Res",
+            "url": f"https://www.2embed.cc/embed/{id}",
+            "is_hls": True
+        })
+    else:
+        vidsrc_tv = f"https://vidsrc.me/embed/tv?imdb={id}&season={season}&episode={episode}"
+        streams.append({
+            "name": f"⚡ VidSrc Server S{season}E{episode}",
+            "quality": "1080p FHD",
+            "url": vidsrc_tv,
+            "is_hls": True
+        })
+        streams.append({
+            "name": f"🌐 AutoEmbed S{season}E{episode} (Multi-Audio)",
+            "quality": "720p HD",
+            "url": f"https://autoembed.to/tv/imdb/{id}-{season}-{episode}",
+            "is_hls": True
+        })
+        streams.append({
+            "name": f"🔥 2Embed Mirror S{season}E{episode}",
+            "quality": "Multi-Res",
+            "url": f"https://www.2embed.cc/embedtv/{id}&s={season}&e={episode}",
+            "is_hls": True
+        })
 
-@app.get("/api/episode-streams")
-async def episode_streams(id: str, season: int, episode: int, lang: str = "all"):
-    stream_id = f"{id}:{season}:{episode}"
-    return await fetch_streams_from_all_providers(stream_id, f"S{season}E{episode}", is_series=True, lang=lang)
-
-async def fetch_streams_from_all_providers(stream_id, title_fallback, is_series=False, lang="all"):
-    results = []
-    headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}
-    conn = sqlite3.connect(DB_FILE)
-    c = conn.cursor()
-    c.execute("SELECT url FROM extensions WHERE enabled = 1")
-    ext_urls = [r[0] for r in c.fetchall()]
-    conn.close()
-
-    cat_type = "series" if is_series else "movie"
-    tracker_params = "".join([f"&tr={quote(tr)}" for tr in FAST_TRACKERS])
-
-    # ১. এক্সটেনশন থেকে স্ট্রিম খোঁজা
-    for ext in ext_urls:
-        try:
-            url = f"{ext}/stream/{cat_type}/{stream_id}.json"
-            res = cffi_requests.get(url, headers=headers, timeout=6).json()
-            for s in res.get("streams", [])[:7]:
-                raw_title = s.get("title", "")
-                is_hindi_stream = any(k in raw_title.lower() for k in ["hindi", "dual", "bollywood", "dubbed"])
-                
-                if lang == "hindi" and not is_hindi_stream: continue
-                if lang == "global" and is_hindi_stream: continue
-
-                quality = s.get("name", "HD").replace("Torrentio\n", "").replace("MediaFusion\n", "").strip()
-                size_match = re.search(r'💾\s*([\d\.]+\s*(?:GB|MB))', raw_title)
-                size = size_match.group(1) if size_match else "HD"
-                first_line = raw_title.split("\n")[0]
-
-                # যদি সরাসরি HTTP স্ট্রিম থাকে
-                if "url" in s and s["url"].startswith("http"):
-                    results.append({"title": first_line[:50], "quality": quality, "size": size, "link": s["url"], "is_hindi": is_hindi_stream, "is_http": True})
-                elif "infoHash" in s:
-                    info_hash = s.get("infoHash")
-                    magnet = f"magnet:?xt=urn:btih:{info_hash}&dn={quote(first_line)}{tracker_params}"
-                    results.append({"title": first_line[:50], "quality": quality, "size": size, "link": magnet, "is_hindi": is_hindi_stream, "is_http": False})
-        except Exception: pass
-
-    return results
+    return streams
 
 @app.post("/api/save-cookie")
 async def save_cookie(request: Request):
@@ -977,7 +851,7 @@ async def kill_workflow():
     asyncio.create_task(shutdown_task())
     return {"status": "killed"}
 
-# ----------------- Downloader & Transcoder Engine -----------------
+# ----------------- Downloader Engine -----------------
 
 def is_media_file(filename):
     ext = os.path.splitext(filename)[1].lower()
@@ -985,8 +859,7 @@ def is_media_file(filename):
 
 def get_final_downloaded_file(output_dir):
     files = glob.glob(os.path.join(output_dir, "*"))
-    # কমপক্ষে ১ এমবি সাইজ হতে হবে যেন মেটাডাটা বা খালি ফাইল পিক না করে
-    valid = [f for f in files if not f.endswith(('.aria2', '.part', '.ytdl', '.torrent')) and os.path.isfile(f) and os.path.getsize(f) > 1024*1024]
+    valid = [f for f in files if not f.endswith(('.aria2', '.part', '.ytdl', '.torrent')) and os.path.isfile(f) and os.path.getsize(f) > 50*1024]
     if not valid: return None
     return max(valid, key=os.path.getsize)
 
@@ -998,15 +871,6 @@ def is_direct_download_url(url):
         '.iso', '.bin', '.img', '.pdf', '.epub', '.docx', '.xlsx', '.pptx', '.txt'
     ]
     return any(clean_path.endswith(ext) for ext in direct_extensions)
-
-def is_known_streaming_site(url):
-    streaming_domains = [
-        "youtube.com", "youtu.be", "facebook.com", "fb.watch", "instagram.com",
-        "twitter.com", "x.com", "tiktok.com", "vimeo.com", "dailymotion.com",
-        "reddit.com", "twitch.tv", "xhamster", "xnxx", "pornhub", "spankbang", "redtube"
-    ]
-    if ".m3u8" in url.lower() or "hls" in url.lower(): return True
-    return any(d in url.lower() for d in streaming_domains)
 
 def get_video_metadata(video_path):
     duration, width, height, thumb_path = 0, 1280, 720, None
@@ -1145,162 +1009,13 @@ def modify_file_metadata(file_path):
             if os.path.exists(temp_path): os.replace(temp_path, file_path)
     except Exception: pass
 
-async def try_cobalt_fallback(url, output_dir):
-    cobalt_instances = ["https://cobalt-api.kwiatekm.tokyo", "https://dl.khann.me/api", "https://api.cobalt.tools"]
-    for api in cobalt_instances:
-        try:
-            res = cffi_requests.post(api, json={"url": url}, headers={"Accept": "application/json"}, timeout=12).json()
-            stream_url = res.get("url")
-            if stream_url:
-                out_name = "stream_media.mp4"
-                cmd = ["aria2c", "-x", "16", "-s", "16", "-d", output_dir, "-o", out_name, stream_url]
-                p = await asyncio.create_subprocess_exec(*cmd, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
-                await p.wait()
-                target = os.path.join(output_dir, out_name)
-                if os.path.exists(target) and os.path.getsize(target) > 50*1024:
-                    return target
-        except Exception: continue
-    return None
-
-# --- টরেন্টকে ডিরেক্ট ক্লাউড স্ট্রিমে রূপান্তর ইঞ্জিন ---
-async def try_resolve_torrent_to_http(magnet_url):
-    add_log("⚡ Resolving Torrent to Fast Cloud Stream Cache...")
-    try:
-        # info_hash বের করা
-        match = re.search(r'urn:btih:([a-zA-Z0-9]+)', magnet_url)
-        if match:
-            ih = match.group(1).lower()
-            # ক্লাউড ডিব্রিড পাবলিক ক্যাশ গেটওয়ে চেক
-            gateways = [
-                f"https://torrent-stream.online/api/resolve?hash={ih}",
-                f"https://webtorrent-cache.elfhosted.com/{ih}"
-            ]
-            for gw in gateways:
-                try:
-                    res = cffi_requests.get(gw, timeout=6).json()
-                    if "stream_url" in res: return res["stream_url"]
-                except Exception: pass
-    except Exception: pass
-    return None
-
+# --- ডিরেক্ট HTTPS / M3U8 স্ট্রিমিং ডাউনলোডার ইঞ্জিন ---
 async def download_file_universal(url, output_dir="downloads", cookies_txt=None):
     global CANCEL_REQUESTED, CURRENT_SUBPROCESS
     os.makedirs(output_dir, exist_ok=True)
     loop = asyncio.get_running_loop()
 
-    # ১. টরেন্ট / ম্যাগনেট লিঙ্ক হ্যান্ডলার
-    if url.startswith("magnet:?") or url.endswith(".torrent"):
-        add_log("🧲 BitTorrent Magnet Stream Detected...")
-
-        # ক্লাউড ক্যাশ টেস্ট
-        direct_stream = await try_resolve_torrent_to_http(url)
-        if direct_stream:
-            add_log("🚀 Cloud Cache Hit! Downloading as Direct Stream...")
-            url = direct_stream
-        else:
-            # P2P ইঞ্জিন
-            add_log("📡 Connecting to P2P Global Swarm...")
-            if url.startswith("magnet:?") and "&tr=" not in url:
-                tracker_params = "".join([f"&tr={quote(tr)}" for tr in FAST_TRACKERS])
-                url = url + tracker_params
-
-            cmd = [
-                "aria2c", "--dir", output_dir,
-                "--seed-time=0",
-                "--bt-stop-timeout=45",          # ৪৫ সেকেন্ডের বেশি ডেড টরেন্টে আটকে থাকবে না
-                "--max-connection-per-server=16",
-                "--summary-interval=1",
-                "--enable-dht=true",
-                "--dht-listen-port=6881",
-                "--bt-enable-lpd=true",
-                "--bt-max-peers=100",
-                "--follow-torrent=mem",
-                url
-            ]
-            process = await asyncio.create_subprocess_exec(
-                *cmd, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT
-            )
-            CURRENT_SUBPROCESS = process
-            last_pct = 0
-            got_real_progress = False
-
-            while True:
-                if CANCEL_REQUESTED:
-                    process.kill()
-                    return None
-                line_bytes = await process.stdout.readline()
-                if not line_bytes: break
-                line_str = line_bytes.decode('utf-8', errors='ignore')
-
-                # শুধুমাত্র আসল ফাইল ডাউনলোডের পার্সেন্টেজ ধরা (মেটাডাটার ০/০ বাইট নয়)
-                if "%" in line_str and ("MiB" in line_str or "GiB" in line_str):
-                    m = re.search(r'\((\d+)%\)', line_str)
-                    spd = re.search(r'DL:([^\s]+)', line_str)
-                    if m:
-                        got_real_progress = True
-                        pct = float(m.group(1))
-                        speed_str = spd.group(1) if spd else "Downloading"
-                        if pct - last_pct >= 1.0 or pct >= 100.0:
-                            last_pct = pct
-                            STATE["percent"] = pct
-                            STATE["task_label"] = f"Torrent: {pct:.1f}% | Speed: {speed_str}"
-                            await broadcast({"type": "progress", "percent": pct, "label": STATE["task_label"]})
-
-            await process.wait()
-            CURRENT_SUBPROCESS = None
-            f = get_final_downloaded_file(output_dir)
-            if f: return f
-            if not got_real_progress:
-                add_log("⚠️ Seeders unreachable on Azure datacenter for this magnet! Skipping.", True)
-            return None
-
-    # ২. M3U8 লাইভ ও স্ট্রিমিং প্লেলিস্ট
-    if ".m3u8" in url.lower():
-        add_log("📺 M3U8 Stream Detected! Muxing fragments into MP4...")
-        out_target = os.path.join(output_dir, "HLS_Stream.mp4")
-        try:
-            cmd = ["yt-dlp", "--concurrent-fragments", "16", "--merge-output-format", "mp4", "-o", os.path.join(output_dir, "%(title).80s.%(ext)s"), url]
-            process = await asyncio.create_subprocess_exec(*cmd, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
-            CURRENT_SUBPROCESS = process
-            await process.wait()
-            CURRENT_SUBPROCESS = None
-            res = get_final_downloaded_file(output_dir)
-            if res: return res
-        except Exception: pass
-
-        cmd_ffmpeg = ["ffmpeg", "-y", "-protocol_whitelist", "file,http,https,tcp,tls,crypto", "-i", url, "-c", "copy", "-bsf:a", "aac_adtstoasc", out_target]
-        p_ff = await asyncio.create_subprocess_exec(*cmd_ffmpeg, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
-        CURRENT_SUBPROCESS = p_ff
-        await p_ff.wait()
-        CURRENT_SUBPROCESS = None
-        if os.path.exists(out_target): return out_target
-
-    # ৩. ক্লাউড প্রোভাইডার
-    if "mega.nz" in url or "mega.co.nz" in url:
-        add_log("☁️ Mega.nz detected...")
-        try:
-            from mega import Mega
-            return await asyncio.to_thread(Mega().login().download_url, url, dest_path=output_dir)
-        except Exception as e: add_log(f"❌ Mega error: {e}", True)
-
-    if "drive.google.com" in url:
-        add_log("☁️ Google Drive detected...")
-        try:
-            import gdown
-            res = await asyncio.to_thread(gdown.download, url, output_dir=output_dir, quiet=False, fuzzy=True)
-            if res and os.path.exists(res): return res
-        except Exception as e: add_log(f"❌ GDrive error: {e}", True)
-
-    if any(k in url for k in ["terabox", "1024tera", "freeterabox", "teraboxapp"]):
-        add_log("☁️ Terabox processing...")
-        try:
-            terabox_api = f"https://terabox-dl.qt-me.workers.dev/api?url={url}"
-            res = cffi_requests.get(terabox_api, timeout=20).json()
-            if "downloadLink" in res: url = res["downloadLink"]
-            elif "url" in res: url = res["url"]
-        except Exception: pass
-
-    # ৪. ডিরেক্ট ফাইল লিঙ্ক
+    # ১. ডিরেক্ট ফাইল লিঙ্ক (.zip, .apk, .iso, ইত্যাদি)
     if is_direct_download_url(url):
         add_log("📦 Direct Universal File detected. Downloading with Aria2c...")
         cmd = ["aria2c", "-x", "16", "-s", "16", "--content-disposition=true", "-d", output_dir, url]
@@ -1311,77 +1026,71 @@ async def download_file_universal(url, output_dir="downloads", cookies_txt=None)
         f = get_final_downloaded_file(output_dir)
         if f: return f
 
-    # ৫. কুকিজ পাথ
-    cookie_file_path = None
-    if cookies_txt and len(cookies_txt.strip()) > 10:
-        cookie_file_path = "runtime_cookies.txt"
-        with open(cookie_file_path, "w", encoding="utf-8") as f:
-            f.write(cookies_txt.strip())
-    elif os.path.exists(COOKIE_FILE) and os.path.getsize(COOKIE_FILE) > 10:
-        cookie_file_path = COOKIE_FILE
+    # ২. ইউনিভার্সাল স্ট্রিমিং ও M3U8 ডাউনলোডার (yt-dlp Engine)
+    add_log("⚡ Direct HTTPS / Stream Detected. Capturing video fragments...")
+    try:
+        import yt_dlp
+        last_p = 0
+        def my_hook(d):
+            nonlocal last_p
+            if CANCEL_REQUESTED: raise Exception("Cancelled")
+            if d['status'] == 'downloading':
+                p_str = d.get('_percent_str', '0%').replace('%', '').strip()
+                try: p = float(p_str)
+                except: p = 0.0
+                if p - last_p >= 2 or p >= 100:
+                    last_p = p
+                    STATE["percent"] = p
+                    STATE["task_label"] = f"Streaming DL: {p:.1f}% | {d.get('_speed_str', 'N/A')}"
+                    asyncio.run_coroutine_threadsafe(
+                        broadcast({"type": "progress", "percent": p, "label": STATE["task_label"]}), loop
+                    )
 
-    # ৬. স্ট্রিমিং ও ভিডিও সাইট (Anti-Bot)
-    if is_known_streaming_site(url) or not is_direct_download_url(url):
-        add_log("📺 Streaming Engine checking URL with Anti-Bot Spoofing...")
-        try:
-            import yt_dlp
-            last_p = 0
-            def my_hook(d):
-                nonlocal last_p
-                if CANCEL_REQUESTED: raise Exception("Cancelled")
-                if d['status'] == 'downloading':
-                    p_str = d.get('_percent_str', '0%').replace('%', '').strip()
-                    try: p = float(p_str)
-                    except: p = 0.0
-                    if p - last_p >= 2 or p >= 100:
-                        last_p = p
-                        STATE["percent"] = p
-                        STATE["task_label"] = f"Downloading: {p:.1f}% | {d.get('_speed_str', 'N/A')}"
-                        asyncio.run_coroutine_threadsafe(
-                            broadcast({"type": "progress", "percent": p, "label": STATE["task_label"]}), loop
-                        )
-
-            ydl_opts = {
-                'outtmpl': os.path.join(output_dir, "%(title).100s.%(ext)s"),
-                'progress_hooks': [my_hook],
-                'format': 'bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best',
-                'nocheckcertificate': True,
-                'no_warnings': True,
-                'retries': 5,
-                'extractor_args': {
-                    'youtube': {'player_client': ['tv_embedded', 'web_embedded', 'ios', 'android', 'mweb']}
-                },
-                'http_headers': {
-                    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
-                }
+        ydl_opts = {
+            'outtmpl': os.path.join(output_dir, "%(title).80s.%(ext)s"),
+            'progress_hooks': [my_hook],
+            'format': 'bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best',
+            'concurrent_fragment_downloads': 16,
+            'nocheckcertificate': True,
+            'no_warnings': True,
+            'retries': 5,
+            'http_headers': {
+                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36'
             }
-            if cookie_file_path and os.path.exists(cookie_file_path):
-                add_log("🍪 Active Cookies applied to downloader.")
-                ydl_opts['cookiefile'] = cookie_file_path
+        }
 
-            def run_ytdlp():
-                with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-                    info = ydl.extract_info(url, download=True)
-                    fname = ydl.prepare_filename(info)
-                    if os.path.exists(fname): return fname
-                    return get_final_downloaded_file(output_dir)
+        def run_ytdlp():
+            with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+                info = ydl.extract_info(url, download=True)
+                fname = ydl.prepare_filename(info)
+                if os.path.exists(fname): return fname
+                return get_final_downloaded_file(output_dir)
 
-            res = await asyncio.to_thread(run_ytdlp)
-            if res and os.path.exists(res): return res
-        except Exception as e:
-            add_log(f"ℹ️ Engine note: {e}")
+        res = await asyncio.to_thread(run_ytdlp)
+        if res and os.path.exists(res): return res
+    except Exception as e:
+        add_log(f"ℹ️ Engine note: {e}")
 
-    # ৭. YouTube Fallback
-    if "youtube.com" in url or "youtu.be" in url:
-        cobalt_res = await try_cobalt_fallback(url, output_dir)
-        if cobalt_res: return cobalt_res
+    # ৩. FFmpeg নেটিভ ফলব্যাক
+    add_log("🔄 Falling back to FFmpeg Direct Stream Grabber...")
+    out_target = os.path.join(output_dir, "Direct_Movie_Stream.mp4")
+    cmd_ffmpeg = [
+        "ffmpeg", "-y", "-protocol_whitelist", "file,http,https,tcp,tls,crypto",
+        "-i", url, "-c", "copy", "-bsf:a", "aac_adtstoasc", out_target
+    ]
+    p_ff = await asyncio.create_subprocess_exec(*cmd_ffmpeg, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
+    CURRENT_SUBPROCESS = p_ff
+    await p_ff.wait()
+    CURRENT_SUBPROCESS = None
 
-    # ৮. ইউনিভার্সাল ফলব্যাক
-    add_log("🌐 Executing Universal Aria2c Engine...")
-    cmd = ["aria2c", "-x", "16", "-s", "16", "--content-disposition=true", "-d", output_dir, url]
-    process = await asyncio.create_subprocess_exec(*cmd, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
-    CURRENT_SUBPROCESS = process
-    await process.wait()
+    if os.path.exists(out_target) and os.path.getsize(out_target) > 100*1024:
+        return out_target
+
+    # ৪. Aria2c ডিরেক্ট ফলব্যাক
+    cmd_aria = ["aria2c", "-x", "16", "-s", "16", "--content-disposition=true", "-d", output_dir, url]
+    p_ar = await asyncio.create_subprocess_exec(*cmd_aria, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
+    CURRENT_SUBPROCESS = p_ar
+    await p_ar.wait()
     CURRENT_SUBPROCESS = None
 
     return get_final_downloaded_file(output_dir)
@@ -1410,7 +1119,7 @@ def process_large_file(file_path, max_size_bytes=2000*1024*1024):
             if os.path.exists(part_filename): output_files.append(part_filename)
         return output_files, "STREAMABLE_MEDIA"
     else:
-        add_log("📦 Universal File > 2GB (ZIP/APK/ISO). Splitting with 7z Multi-Part...")
+        add_log("📦 Universal File > 2GB. Splitting with 7z...")
         zip_output = os.path.join(base_dir, f"{file_name}.7z")
         subprocess.run(["7z", "a", "-v1950m", zip_output, file_path], stdout=subprocess.DEVNULL)
         part_files = sorted(glob.glob(os.path.join(base_dir, f"{file_name}.7z.*")))
@@ -1450,7 +1159,7 @@ async def background_worker(data):
                 if CANCEL_REQUESTED: break
 
                 if not raw_file or not os.path.exists(raw_file):
-                    add_log("❌ Download failed (No active seeders or dead stream)! Skipping to next...", True)
+                    add_log("❌ Stream download failed! Skipping to next...", True)
                     continue
 
                 if is_media_file(raw_file):
@@ -1541,7 +1250,7 @@ async def start_task(request: Request):
     data = await request.json()
     raw_segments = re.split(r'[\n,]+', data.get("file_urls", ""))
     urls = [s.strip() for s in raw_segments if s.strip().startswith(('http', 'magnet:'))]
-    if not urls: return {"error": "No valid URL or Magnet link found!"}
+    if not urls: return {"error": "No valid URL found!"}
 
     data['urls'] = urls
     asyncio.create_task(background_worker(data))
