@@ -115,14 +115,16 @@ HTML_UI = """
         .clear-btn { background: transparent; color: #94a3b8; border: 1px solid #334155; padding: 3px 8px; border-radius: 4px; font-size: 11px; cursor: pointer; width: auto; margin: 0; }
         .log-box { height: 160px; background: #05070c; padding: 10px; border-radius: 6px; overflow-y: auto; font-family: monospace; font-size: 12px; color: #4ade80; }
         .error { color: #f87171 !important; }
-        .hidden { display: none; }
+        
+        /* Strict Hidden Rule */
+        .hidden { display: none !important; }
         
         .cookie-box { background: #0f172a; padding: 12px 14px; border-radius: 8px; border: 1px solid #f59e0b; margin-bottom: 16px; }
         
         /* Media Search Hub Box */
         .search-box { background: #0f172a; padding: 14px; border-radius: 8px; border: 1px solid #38bdf8; margin-bottom: 16px; }
         
-        /* Cloudstream-style Poster Grid */
+        /* Poster Grid View */
         .media-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 12px; margin-top: 14px; max-height: 380px; overflow-y: auto; padding-right: 4px; }
         .media-card { background: #161f30; border-radius: 8px; overflow: hidden; border: 1px solid #334155; cursor: pointer; transition: transform 0.2s, border-color 0.2s; display: flex; flex-direction: column; position: relative; }
         .media-card:hover { transform: translateY(-3px); border-color: #38bdf8; }
@@ -132,11 +134,13 @@ HTML_UI = """
         .media-card-sub { font-size: 11px; color: #94a3b8; margin-top: 4px; display: flex; justify-content: space-between; align-items: center; }
         .type-badge { position: absolute; top: 6px; left: 6px; background: rgba(15,23,42,0.85); backdrop-filter: blur(4px); font-size: 10px; font-weight: 600; padding: 2px 6px; border-radius: 4px; color: #38bdf8; border: 1px solid #334155; }
 
-        /* Modal/Popup for Series & Episodes */
+        /* Modal Dialog */
         .modal { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.85); display: flex; justify-content: center; align-items: center; z-index: 1000; padding: 15px; }
-        .modal-content { background: #161f30; width: 100%; max-width: 650px; border-radius: 12px; border: 1px solid #38bdf8; padding: 20px; max-height: 90vh; overflow-y: auto; position: relative; }
-        .modal-close { position: absolute; top: 12px; right: 14px; font-size: 22px; color: #94a3b8; cursor: pointer; background: transparent; border: none; width: auto; padding: 0; }
+        .modal.hidden { display: none !important; }
+        .modal-content { background: #161f30; width: 100%; max-width: 650px; border-radius: 12px; border: 1px solid #38bdf8; padding: 20px; max-height: 90vh; overflow-y: auto; position: relative; box-shadow: 0 10px 40px rgba(0,0,0,0.8); }
+        .modal-close { position: absolute; top: 12px; right: 14px; font-size: 26px; color: #94a3b8; cursor: pointer; background: transparent; border: none; width: auto; padding: 4px 8px; line-height: 1; }
         .modal-close:hover { color: #f87171; }
+        
         .season-tabs { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 8px; margin: 12px 0; border-bottom: 1px solid #334155; }
         .season-tab { padding: 6px 14px; background: #0f172a; border: 1px solid #334155; border-radius: 6px; color: #cbd5e1; font-size: 12px; cursor: pointer; white-space: nowrap; }
         .season-tab.active { background: #0284c7; border-color: #38bdf8; color: #fff; font-weight: 600; }
@@ -146,8 +150,9 @@ HTML_UI = """
         .episode-item.active { border-color: #38bdf8; background: #1e293b; }
         .stream-list { display: flex; flex-direction: column; gap: 6px; margin-top: 14px; max-height: 200px; overflow-y: auto; }
         .stream-item { background: #0d1527; padding: 8px 12px; border-radius: 6px; display: flex; justify-content: space-between; align-items: center; border: 1px solid #1e293b; }
+        .search-add-btn { background: #10b981; color: #fff; border: none; padding: 6px 12px; border-radius: 4px; font-size: 12px; cursor: pointer; width: auto; white-space: nowrap; }
+        .search-add-btn:hover { background: #059669; }
 
-        /* Extension Manager Box */
         .ext-box { background: #0d1527; padding: 12px 14px; border-radius: 8px; border: 1px dashed #64748b; margin-bottom: 16px; }
         .ext-item { display: flex; justify-content: space-between; align-items: center; background: #111a2e; padding: 7px 10px; border-radius: 5px; margin-top: 6px; font-size: 12px; }
         .badge { background: #e11d48; color:#fff; font-size: 10px; padding: 2px 6px; border-radius: 4px; font-weight: 600; margin-right: 4px; }
@@ -202,7 +207,7 @@ HTML_UI = """
                 <textarea id="cookies_txt" rows="2" style="margin-top: 8px; font-size: 11px;" placeholder="Or paste Netscape format cookies.txt text here directly..."></textarea>
             </div>
 
-            <!-- Media Search Hub (Cloudstream Posters + Series Support) -->
+            <!-- Media Search Hub -->
             <div class="search-box">
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
                     <label style="color: #38bdf8; margin:0;">🎬 Movie & Series Search Hub (Posters & Catalog)</label>
@@ -326,7 +331,7 @@ HTML_UI = """
         <div class="modal-content">
             <button class="modal-close" onclick="closeModal()">&times;</button>
             <div style="display:flex; gap:16px;">
-                <img id="modal_poster" src="" style="width:100px; height:145px; border-radius:6px; object-fit:cover; border:1px solid #334155;">
+                <img id="modal_poster" src="" style="width:100px; height:145px; border-radius:6px; object-fit:cover; border:1px solid #334155; display:none;">
                 <div style="flex:1;">
                     <h3 id="modal_title" style="color:#38bdf8; font-size:16px;">Title</h3>
                     <div id="modal_meta" style="font-size:12px; color:#94a3b8; margin:4px 0;">Year • Type</div>
@@ -484,7 +489,13 @@ HTML_UI = """
         // --- Open Details Modal (Movie or Series) ---
         async function openMediaModal(item) {
             document.getElementById('media_modal').classList.remove('hidden');
-            document.getElementById('modal_poster').src = item.poster || '';
+            const posterEl = document.getElementById('modal_poster');
+            if (item.poster) {
+                posterEl.src = item.poster;
+                posterEl.style.display = 'block';
+            } else {
+                posterEl.style.display = 'none';
+            }
             document.getElementById('modal_title').textContent = item.name;
             document.getElementById('modal_meta').textContent = `${item.year || ''} • ${item.type === 'series' ? 'TV Series' : 'Movie'}`;
             document.getElementById('modal_desc').textContent = 'Loading details...';
@@ -563,7 +574,7 @@ HTML_UI = """
                     loadEpisodeStreams(imdb_id, season, ep.episode, lang);
                 };
                 list.appendChild(div);
-                if (idx === 0) div.click(); // Auto-load first episode
+                if (idx === 0) div.click();
             });
         }
 
@@ -604,6 +615,15 @@ HTML_UI = """
         function closeModal() {
             document.getElementById('media_modal').classList.add('hidden');
         }
+
+        // Close modal on backdrop click or ESC key
+        window.addEventListener('click', function(e) {
+            const m = document.getElementById('media_modal');
+            if (e.target === m) closeModal();
+        });
+        window.addEventListener('keydown', function(e) {
+            if (e.key === 'Escape') closeModal();
+        });
 
         function addUrlToQueue(encodedLink) {
             const link = decodeURIComponent(encodedLink);
@@ -782,11 +802,9 @@ async def delete_extension_endpoint(ext_id: int):
 
 @app.get("/api/search-catalog")
 async def search_catalog(query: str):
-    """সার্চ দিলে সিনেমা ও সিরিজের পোস্টারসহ তালিকা রিটার্ন করে"""
     results = []
     headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}
     
-    # Cinemeta Search (Movies & Series)
     for cat in ["movie", "series"]:
         try:
             url = f"https://v3-cinemeta.strem.io/catalog/{cat}/top/search={quote(query)}.json"
@@ -805,7 +823,6 @@ async def search_catalog(query: str):
 
 @app.get("/api/series-details")
 async def series_details(id: str):
-    """সিরিজের সমস্ত সিজন ও সিরিয়াল অনুযায়ী এপিসোডের তালিকা নিয়ে আসে"""
     headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}
     try:
         url = f"https://v3-cinemeta.strem.io/meta/series/{id}.json"
@@ -819,7 +836,6 @@ async def series_details(id: str):
             if s not in seasons: seasons[s] = []
             seasons[s].append({"episode": e, "title": t, "id": vid.get("id")})
         
-        # Sort episodes inside seasons
         for s in seasons:
             seasons[s].sort(key=lambda x: x["episode"])
 
@@ -833,12 +849,10 @@ async def series_details(id: str):
 
 @app.get("/api/movie-streams")
 async def movie_streams(id: str, name: str, lang: str = "all"):
-    """মুভির জন্য সমস্ত রেজোলিউশন ও ভাষা অনুযায়ী স্ট্রিম খুঁজে আনে"""
     return await fetch_streams_from_all_providers(id, name, is_series=False, lang=lang)
 
 @app.get("/api/episode-streams")
 async def episode_streams(id: str, season: int, episode: int, lang: str = "all"):
-    """নির্দিষ্ট এপিসোডের জন্য সমস্ত স্ট্রিম নিয়ে আসে"""
     stream_id = f"{id}:{season}:{episode}"
     return await fetch_streams_from_all_providers(stream_id, f"S{season}E{episode}", is_series=True, lang=lang)
 
@@ -1222,7 +1236,7 @@ async def download_file_universal(url, output_dir="downloads", cookies_txt=None)
         f = get_final_downloaded_file(output_dir)
         if f: return f
 
-    # ৫. কুকিজ পাথ চেক (সার্ভার বা পেস্ট করা কুকিজ)
+    # ৫. কুকিজ পাথ চেক
     cookie_file_path = None
     if cookies_txt and len(cookies_txt.strip()) > 10:
         cookie_file_path = "runtime_cookies.txt"
