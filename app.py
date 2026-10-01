@@ -8,7 +8,7 @@ import re
 import asyncio
 import sqlite3
 import hashlib
-from urllib.parse import unquote, urlparse, parse_qs
+from urllib.parse import unquote, urlparse, parse_qs, quote
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException, Request
 from fastapi.responses import HTMLResponse
 import uvicorn
@@ -22,11 +22,23 @@ except ImportError:
 app = FastAPI()
 
 DB_FILE = "users.db"
+COOKIE_FILE = "saved_cookies.txt"
 
 def init_db():
     conn = sqlite3.connect(DB_FILE)
     c = conn.cursor()
     c.execute('''CREATE TABLE IF NOT EXISTS users (username TEXT PRIMARY KEY, password_hash TEXT)''')
+    c.execute('''CREATE TABLE IF NOT EXISTS extensions (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, url TEXT, enabled INTEGER)''')
+    
+    # Cloudstream-style Pre-installed Extensions
+    c.execute("SELECT count(*) FROM extensions")
+    if c.fetchone()[0] == 0:
+        default_exts = [
+            ("Torrentio (Global Movies & TV)", "https://torrentio.strem.fun", 1),
+            ("MediaFusion (Hindi & Indian Movies)", "https://mediafusion.elfhosted.com", 1),
+            ("KnightCrawler (Multi-Source Indexer)", "https://knightcrawler.elfhosted.com", 1)
+        ]
+        c.executemany("INSERT INTO extensions (name, url, enabled) VALUES (?, ?, ?)", default_exts)
     conn.commit()
     conn.close()
 
@@ -78,7 +90,7 @@ HTML_UI = """
     <style>
         * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Inter', sans-serif; }
         body { background: #0b0f19; color: #f8fafc; display: flex; justify-content: center; padding: 25px 12px; }
-        .container { width: 100%; max-width: 780px; background: #161f30; padding: 25px; border-radius: 14px; box-shadow: 0 10px 30px rgba(0,0,0,0.6); }
+        .container { width: 100%; max-width: 800px; background: #161f30; padding: 25px; border-radius: 14px; box-shadow: 0 10px 30px rgba(0,0,0,0.6); }
         .top-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
         h2 { color: #38bdf8; font-weight: 700; font-size: 20px; }
         .form-group { margin-bottom: 14px; }
@@ -104,19 +116,31 @@ HTML_UI = """
         .log-box { height: 160px; background: #05070c; padding: 10px; border-radius: 6px; overflow-y: auto; font-family: monospace; font-size: 12px; color: #4ade80; }
         .error { color: #f87171 !important; }
         .hidden { display: none; }
-        .accordion { background: #0f172a; padding: 12px; border-radius: 8px; border: 1px solid #334155; margin-bottom: 14px; cursor: pointer; font-size: 13px; font-weight: 600; color: #38bdf8; display: flex; justify-content: space-between; }
-        .accordion-content { background: #0d1322; padding: 14px; border-radius: 0 0 8px 8px; border: 1px solid #334155; border-top: none; margin-top: -14px; margin-bottom: 14px; }
+        
+        .cookie-box { background: #0f172a; padding: 12px 14px; border-radius: 8px; border: 1px solid #f59e0b; margin-bottom: 16px; }
+        
+        /* Media Search Hub Box */
+        .search-box { background: #0f172a; padding: 14px; border-radius: 8px; border: 1px solid #38bdf8; margin-bottom: 16px; }
+        .search-results { max-height: 260px; overflow-y: auto; margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+        .search-item { background: #161f30; padding: 10px 14px; border-radius: 6px; display: flex; justify-content: space-between; align-items: center; border: 1px solid #334155; }
+        .search-item-info { font-size: 13px; color: #f1f5f9; font-weight: 500; }
+        .search-item-sub { font-size: 11px; color: #94a3b8; margin-top: 3px; }
+        .search-add-btn { background: #10b981; color: #fff; border: none; padding: 6px 12px; border-radius: 4px; font-size: 12px; cursor: pointer; width: auto; white-space: nowrap; }
+        .search-add-btn:hover { background: #059669; }
+
+        /* Extension Manager Box */
+        .ext-box { background: #0d1527; padding: 12px 14px; border-radius: 8px; border: 1px dashed #64748b; margin-bottom: 16px; }
+        .ext-item { display: flex; justify-content: space-between; align-items: center; background: #111a2e; padding: 7px 10px; border-radius: 5px; margin-top: 6px; font-size: 12px; }
+        .badge { background: #e11d48; color:#fff; font-size: 10px; padding: 2px 6px; border-radius: 4px; font-weight: 600; margin-right: 4px; }
+        .badge-desi { background: #ea580c !important; }
+
         .checkbox-container { display: flex; align-items: center; gap: 8px; margin-top: 10px; background: #0f172a; padding: 10px; border-radius: 6px; border: 1px solid #334155; }
         .checkbox-container input { width: 17px; height: 17px; accent-color: #38bdf8; cursor: pointer; }
         .checkbox-container label { margin: 0; cursor: pointer; color: #e2e8f0; font-size: 13px; }
-        
-        .search-box { background: #0f172a; padding: 14px; border-radius: 8px; border: 1px solid #38bdf8; margin-bottom: 16px; }
-        .search-results { max-height: 220px; overflow-y: auto; margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }
-        .search-item { background: #161f30; padding: 8px 12px; border-radius: 6px; display: flex; justify-content: space-between; align-items: center; border: 1px solid #334155; }
-        .search-item-info { font-size: 13px; color: #f1f5f9; }
-        .search-item-sub { font-size: 11px; color: #94a3b8; }
-        .search-add-btn { background: #10b981; color: #fff; border: none; padding: 6px 12px; border-radius: 4px; font-size: 12px; cursor: pointer; width: auto; }
-        .search-add-btn:hover { background: #059669; }
+
+        .footer-kill { margin-top: 25px; padding-top: 15px; border-top: 1px dashed #334155; text-align: center; }
+        .btn-kill { background: #475569 !important; width: auto; padding: 8px 18px; font-size: 12px; margin: 0; color: #cbd5e1; }
+        .btn-kill:hover { background: #dc2626 !important; color: #fff; }
     </style>
 </head>
 <body>
@@ -146,13 +170,52 @@ HTML_UI = """
                 <div class="col form-group"><label>Target Channel / Group ID</label><input type="text" id="chat_id" placeholder="@mychannel or -100xxxxxxxxxx"></div>
             </div>
 
-            <!-- Media Search Hub -->
-            <div class="search-box">
-                <label style="color: #38bdf8;">🎬 Movie / Media Search Hub (Auto Torrent Provider)</label>
-                <div class="row">
-                    <input type="text" id="media_query" placeholder="Type Movie/Series name..." onkeypress="if(event.key==='Enter') searchMedia()">
-                    <button onclick="searchMedia()" style="width: 120px; padding: 10px; background: #0284c7;">🔍 Search</button>
+            <!-- Dedicated Cookie Manager Box -->
+            <div class="cookie-box">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+                    <label style="color: #fbbf24; margin: 0; font-size: 13px;">🍪 YouTube & Web Cookies (Fix "Sign in" & Bot Detection)</label>
+                    <span id="cookie_status" style="font-size: 11px; color: #94a3b8;">No cookie uploaded</span>
                 </div>
+                <div class="row" style="align-items: center;">
+                    <input type="file" id="cookie_file_input" accept=".txt" onchange="uploadCookieFile(this)" style="padding: 7px;">
+                    <button type="button" onclick="clearCookie()" class="clear-btn" style="padding: 8px 12px; height: 38px;">Remove</button>
+                </div>
+                <textarea id="cookies_txt" rows="2" style="margin-top: 8px; font-size: 11px;" placeholder="Or paste Netscape format cookies.txt text here directly..."></textarea>
+            </div>
+
+            <!-- Media Search Hub (Cloudstream / Hindi / Torrentio) -->
+            <div class="search-box">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                    <label style="color: #38bdf8; margin:0;">🎬 Movie & Series Search Hub</label>
+                    <span style="font-size:12px; color:#38bdf8; cursor:pointer; text-decoration:underline;" onclick="toggleExtManager()">🧩 Manage Extensions</span>
+                </div>
+                
+                <div class="row" style="margin-bottom: 8px;">
+                    <div style="flex: 2;">
+                        <input type="text" id="media_query" placeholder="Search Movie (e.g. Stree 2, Jawan, Deadpool)..." onkeypress="if(event.key==='Enter') searchMedia()">
+                    </div>
+                    <div style="flex: 1.2;">
+                        <select id="media_lang">
+                            <option value="hindi">🇮🇳 Hindi / Bollywood Only</option>
+                            <option value="all" selected>🔥 All Servers (Hindi + Global)</option>
+                            <option value="global">🌍 Global / Hollywood Only</option>
+                        </select>
+                    </div>
+                    <button onclick="searchMedia()" style="width: 100px; padding: 10px; background: #0284c7;">🔍 Search</button>
+                </div>
+
+                <!-- Extension Manager Panel -->
+                <div class="ext-box hidden" id="ext_panel">
+                    <div style="font-size:12px; font-weight:600; color:#cbd5e1; margin-bottom:6px;">🔌 Add New Cloudstream / Stremio Extension</div>
+                    <div class="row">
+                        <input type="text" id="ext_name" placeholder="Extension Name (e.g. DesiHub)">
+                        <input type="text" id="ext_url" placeholder="Manifest URL (https://.../manifest.json)">
+                        <button onclick="addExtension()" style="width: auto; padding: 7px 14px; font-size: 12px; background: #10b981;">+ Install</button>
+                    </div>
+                    <div style="margin-top:10px; font-size:11px; color:#94a3b8; font-weight:600;">ACTIVE PROVIDERS:</div>
+                    <div id="ext_list"></div>
+                </div>
+
                 <div class="search-results hidden" id="search_results"></div>
             </div>
 
@@ -173,7 +236,6 @@ HTML_UI = """
                         <option value="720">720p (HD)</option>
                         <option value="480">480p (SD)</option>
                         <option value="360">360p (Low)</option>
-                        <option value="260">260p (Ultra Low)</option>
                     </select>
                 </div>
                 <div class="col form-group hidden" id="audio_quality_group">
@@ -186,33 +248,24 @@ HTML_UI = """
                 </div>
             </div>
 
-            <!-- Optional Features Toggle -->
-            <div class="accordion" onclick="toggleAccordion()">
-                <span>⚙️ Advanced Options (Watermark, Buttons, Cookies)</span>
-                <span id="accordion_icon">▼</span>
-            </div>
-
-            <div class="accordion-content hidden" id="advanced_options">
-                <div class="form-group">
-                    <label>Video Watermark Text (Optional - Media Only)</label>
+            <!-- Advanced Options -->
+            <div class="row">
+                <div class="col form-group">
+                    <label>Video Watermark Text (Optional)</label>
                     <input type="text" id="watermark_text" placeholder="e.g. @MyChannelName">
                 </div>
-                <div class="form-group">
+                <div class="col form-group">
                     <label>Inline Button (Optional)</label>
                     <div class="row">
-                        <input type="text" id="btn_name" placeholder="Button Label (e.g. Visit Website)">
-                        <input type="text" id="btn_url" placeholder="Button URL (e.g. https://...)">
+                        <input type="text" id="btn_name" placeholder="Label">
+                        <input type="text" id="btn_url" placeholder="URL">
                     </div>
-                </div>
-                <div class="form-group">
-                    <label>Netscape Cookies (Optional)</label>
-                    <textarea id="cookies_txt" rows="3" placeholder="# Netscape HTTP Cookie File..."></textarea>
                 </div>
             </div>
 
             <div class="form-group">
-                <label>Download URLs / M3U8 / File Links / Magnets (Any file type supported)</label>
-                <textarea id="file_urls" rows="4" placeholder="Direct URLs, M3U8 Live Streams, YouTube, Xhamster, XNXX, ZIP, RAR, APK, ISO, Mega, Drive, Magnets..."></textarea>
+                <label>Download URLs / M3U8 / File Links / Magnets (Any file supported)</label>
+                <textarea id="file_urls" rows="4" placeholder="YouTube, Xhamster, XNXX, M3U8 Live Streams, ZIP, RAR, APK, Mega, Drive, Magnets..."></textarea>
             </div>
 
             <div class="checkbox-container">
@@ -240,6 +293,11 @@ HTML_UI = """
                 </div>
                 <div class="log-box" id="logs"></div>
             </div>
+
+            <!-- Footer Kill Switch -->
+            <div class="footer-kill">
+                <button class="btn-kill" onclick="killWorkflow()">⚡ Kill Entire GitHub Actions Workflow</button>
+            </div>
         </div>
     </div>
 
@@ -254,40 +312,108 @@ HTML_UI = """
             document.getElementById('auth_toggle_text').textContent = isLoginMode ? "Don't have an account? Register here" : "Already have an account? Login here";
         }
 
-        function toggleAccordion() {
-            const el = document.getElementById('advanced_options');
-            const icon = document.getElementById('accordion_icon');
-            el.classList.toggle('hidden');
-            icon.textContent = el.classList.contains('hidden') ? '▼' : '▲';
-        }
-
         function toggleFormatOptions() {
             const mode = document.getElementById('upload_mode').value;
             document.getElementById('video_quality_group').classList.toggle('hidden', mode !== 'video');
             document.getElementById('audio_quality_group').classList.toggle('hidden', mode !== 'audio');
         }
 
+        function toggleExtManager() {
+            const panel = document.getElementById('ext_panel');
+            panel.classList.toggle('hidden');
+            if(!panel.classList.contains('hidden')) loadExtensions();
+        }
+
+        async function loadExtensions() {
+            try {
+                const res = await fetch('/api/extensions');
+                const exts = await res.json();
+                const list = document.getElementById('ext_list');
+                list.innerHTML = '';
+                exts.forEach(e => {
+                    const div = document.createElement('div');
+                    div.className = 'ext-item';
+                    div.innerHTML = `
+                        <span><b>${e.name}</b> (${e.url})</span>
+                        <button onclick="deleteExtension(${e.id})" style="width:auto; padding:3px 8px; font-size:11px; background:#ef4444;">Delete</button>
+                    `;
+                    list.appendChild(div);
+                });
+            } catch(e) {}
+        }
+
+        async function addExtension() {
+            const name = document.getElementById('ext_name').value.trim();
+            const url = document.getElementById('ext_url').value.trim();
+            if(!name || !url) return alert("Please fill both name and manifest URL!");
+            const res = await fetch('/api/extensions', {
+                method: 'POST', headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({name, url})
+            });
+            if(res.ok) {
+                alert("Extension added successfully!");
+                document.getElementById('ext_name').value = '';
+                document.getElementById('ext_url').value = '';
+                loadExtensions();
+            }
+        }
+
+        async function deleteExtension(id) {
+            await fetch('/api/extensions/' + id, { method: 'DELETE' });
+            loadExtensions();
+        }
+
+        function uploadCookieFile(input) {
+            const file = input.files[0];
+            if(!file) return;
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const text = e.target.result;
+                document.getElementById('cookies_txt').value = text;
+                document.getElementById('cookie_status').textContent = '🟢 Cookie Loaded (' + text.split('\\n').length + ' lines)';
+                document.getElementById('cookie_status').style.color = '#4ade80';
+                fetch('/api/save-cookie', {
+                    method: 'POST', headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({cookies_txt: text})
+                });
+            };
+            reader.readAsText(file);
+        }
+
+        function clearCookie() {
+            document.getElementById('cookies_txt').value = '';
+            document.getElementById('cookie_file_input').value = '';
+            document.getElementById('cookie_status').textContent = 'No cookie uploaded';
+            document.getElementById('cookie_status').style.color = '#94a3b8';
+            fetch('/api/save-cookie', {
+                method: 'POST', headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({cookies_txt: ''})
+            });
+        }
+
         async function searchMedia() {
             const q = document.getElementById('media_query').value.trim();
+            const lang = document.getElementById('media_lang').value;
             if(!q) return alert("Please enter search term!");
             const box = document.getElementById('search_results');
             box.classList.remove('hidden');
-            box.innerHTML = '<div style="font-size:12px; color:#94a3b8; text-align:center;">🔍 Searching providers...</div>';
+            box.innerHTML = '<div style="font-size:12px; color:#94a3b8; text-align:center;">🔍 Searching providers & Hindi servers...</div>';
 
             try {
-                const res = await fetch('/api/search-media?query=' + encodeURIComponent(q));
+                const res = await fetch(`/api/search-media?query=${encodeURIComponent(q)}&lang=${lang}`);
                 const items = await res.json();
                 if(!items.length) {
-                    box.innerHTML = '<div style="font-size:12px; color:#f87171; text-align:center;">No sources found!</div>';
+                    box.innerHTML = '<div style="font-size:12px; color:#f87171; text-align:center;">No sources found! Try another name.</div>';
                     return;
                 }
                 box.innerHTML = '';
                 items.forEach(it => {
                     const div = document.createElement('div');
                     div.className = 'search-item';
+                    const badge = it.is_hindi ? '<span class="badge badge-desi">🇮🇳 Hindi / Dual</span>' : '<span class="badge">🌍 Global</span>';
                     div.innerHTML = `
-                        <div>
-                            <div class="search-item-info">🎬 ${it.title}</div>
+                        <div style="flex:1; margin-right:10px;">
+                            <div class="search-item-info">${badge} ${it.title}</div>
                             <div class="search-item-sub">📦 Size: ${it.size} | ⚡ Quality: ${it.quality}</div>
                         </div>
                         <button class="search-add-btn" onclick="addUrlToQueue('${encodeURIComponent(it.link)}')">➕ Add Link</button>
@@ -295,18 +421,14 @@ HTML_UI = """
                     box.appendChild(div);
                 });
             } catch(e) {
-                box.innerHTML = '<div style="font-size:12px; color:#f87171; text-align:center;">Failed to search!</div>';
+                box.innerHTML = '<div style="font-size:12px; color:#f87171; text-align:center;">Search failed!</div>';
             }
         }
 
         function addUrlToQueue(encodedLink) {
             const link = decodeURIComponent(encodedLink);
             const textarea = document.getElementById('file_urls');
-            if(textarea.value.trim().length > 0) {
-                textarea.value += "\\n" + link;
-            } else {
-                textarea.value = link;
-            }
+            textarea.value = textarea.value.trim() ? textarea.value + "\\n" + link : link;
             alert("Added to Download Box!");
         }
 
@@ -420,8 +542,16 @@ HTML_UI = """
         }
 
         function cancelCurrentTask() {
-            if (confirm("Cancel task?")) {
+            if (confirm("Cancel current task?")) {
                 fetch('/api/cancel', { method: 'POST' });
+            }
+        }
+
+        function killWorkflow() {
+            if (confirm("Are you sure you want to kill the entire GitHub Actions runner?")) {
+                fetch('/api/kill', { method: 'POST' }).then(() => {
+                    alert("Workflow stopped successfully!");
+                });
             }
         }
 
@@ -437,46 +567,136 @@ HTML_UI = """
 async def index():
     return HTMLResponse(HTML_UI)
 
-@app.get("/api/search-media")
-async def search_media_endpoint(query: str):
-    results = []
-    try:
-        yts_url = f"https://yts.mx/api/v2/list_movies.json?query_term={query}&limit=6"
-        res = cffi_requests.get(yts_url, timeout=10).json()
-        if res.get("data", {}).get("movies"):
-            for m in res["data"]["movies"]:
-                for t in m.get("torrents", []):
-                    hash_val = t.get("hash")
-                    title = f"{m.get('title')} ({m.get('year')}) [{t.get('quality')}]"
-                    magnet = f"magnet:?xt=urn:btih:{hash_val}&dn={title}&tr=udp://open.demonii.com:1337/announce&tr=udp://tracker.openbittorrent.com:80"
-                    results.append({
-                        "title": title,
-                        "quality": t.get("quality", "720p"),
-                        "size": t.get("size", "N/A"),
-                        "link": magnet
-                    })
-    except Exception: pass
+# ----------------- Extension Manager & Hindi Search Hub -----------------
 
-    if len(results) < 3:
+@app.get("/api/extensions")
+async def get_extensions():
+    conn = sqlite3.connect(DB_FILE)
+    c = conn.cursor()
+    c.execute("SELECT id, name, url, enabled FROM extensions")
+    rows = c.fetchall()
+    conn.close()
+    return [{"id": r[0], "name": r[1], "url": r[2], "enabled": bool(r[3])} for r in rows]
+
+@app.post("/api/extensions")
+async def add_extension_endpoint(request: Request):
+    data = await request.json()
+    name = data.get("name", "").strip()
+    url = data.get("url", "").strip()
+    if url.endswith("/manifest.json"): url = url.replace("/manifest.json", "")
+    conn = sqlite3.connect(DB_FILE)
+    c = conn.cursor()
+    c.execute("INSERT INTO extensions (name, url, enabled) VALUES (?, ?, 1)", (name, url))
+    conn.commit()
+    conn.close()
+    return {"status": "ok"}
+
+@app.delete("/api/extensions/{ext_id}")
+async def delete_extension_endpoint(ext_id: int):
+    conn = sqlite3.connect(DB_FILE)
+    c = conn.cursor()
+    c.execute("DELETE FROM extensions WHERE id = ?", (ext_id,))
+    conn.commit()
+    conn.close()
+    return {"status": "ok"}
+
+@app.get("/api/search-media")
+async def search_media_endpoint(query: str, lang: str = "all"):
+    results = []
+    headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}
+    
+    # সক্রিয় এক্সটেনশন লিস্ট আনা
+    conn = sqlite3.connect(DB_FILE)
+    c = conn.cursor()
+    c.execute("SELECT url FROM extensions WHERE enabled = 1")
+    ext_urls = [r[0] for r in c.fetchall()]
+    conn.close()
+
+    # ১. হিন্দি স্পেশাল সার্চ (Apibay Hindi Indexer)
+    if lang in ["hindi", "all"]:
         try:
-            apibay_url = f"https://apibay.org/q.php?q={query}"
-            res = cffi_requests.get(apibay_url, timeout=10).json()
+            hindi_query = f"{query} hindi"
+            apibay_url = f"https://apibay.org/q.php?q={quote(hindi_query)}"
+            res = cffi_requests.get(apibay_url, timeout=7).json()
             if isinstance(res, list) and res[0].get("name") != "No results returned":
                 for t in res[:5]:
                     name = t.get("name")
                     info_hash = t.get("info_hash")
                     size_bytes = int(t.get("size", 0))
                     size_str = f"{size_bytes / (1024*1024):.1f} MB" if size_bytes < 1024*1024*1024 else f"{size_bytes / (1024*1024*1024):.2f} GB"
-                    magnet = f"magnet:?xt=urn:btih:{info_hash}&dn={name}&tr=udp://tracker.opentrackr.org:1337/announce"
-                    results.append({
-                        "title": name[:60],
-                        "quality": "Multi-Res",
-                        "size": size_str,
-                        "link": magnet
-                    })
+                    magnet = f"magnet:?xt=urn:btih:{info_hash}&dn={quote(name)}&tr=udp://tracker.opentrackr.org:1337/announce"
+                    results.append({"title": name[:50], "quality": "HD Hindi", "size": size_str, "link": magnet, "is_hindi": True})
+        except Exception: pass
+
+    # ২. Cinemeta দিয়ে IMDb আইডি বের করা
+    try:
+        c_url = f"https://v3-cinemeta.strem.io/catalog/movie/top/search={quote(query)}.json"
+        c_res = cffi_requests.get(c_url, headers=headers, timeout=6).json()
+        metas = c_res.get("metas", [])
+        if not metas:
+            c_series = f"https://v3-cinemeta.strem.io/catalog/series/top/search={quote(query)}.json"
+            c_res = cffi_requests.get(c_series, headers=headers, timeout=6).json()
+            metas = c_res.get("metas", [])
+
+        if metas:
+            for m in metas[:2]:
+                imdb_id = m.get("id")
+                movie_name = m.get("name")
+                year = m.get("releaseInfo", "")
+
+                # সকল সক্রিয় এক্সটেনশন থেকে স্ট্রিম কুয়েরি করা (Torrentio, MediaFusion, ইত্যাদি)
+                for ext in ext_urls:
+                    try:
+                        t_url = f"{ext}/stream/movie/{imdb_id}.json"
+                        t_res = cffi_requests.get(t_url, headers=headers, timeout=6).json()
+                        for s in t_res.get("streams", [])[:6]:
+                            info_hash = s.get("infoHash")
+                            if not info_hash: continue
+                            raw_title = s.get("title", "")
+                            is_hindi_stream = any(k in raw_title.lower() for k in ["hindi", "dual", "bollywood", "dubbed"])
+                            
+                            # ফিল্টারিং
+                            if lang == "hindi" and not is_hindi_stream: continue
+                            if lang == "global" and is_hindi_stream: continue
+
+                            quality = s.get("name", "HD").replace("Torrentio\n", "").replace("MediaFusion\n", "").strip()
+                            size_match = re.search(r'💾\s*([\d\.]+\s*(?:GB|MB))', raw_title)
+                            size = size_match.group(1) if size_match else "HD"
+                            first_line = raw_title.split("\n")[0]
+                            name_display = f"{movie_name} ({year}) - {first_line[:40]}"
+                            magnet = f"magnet:?xt=urn:btih:{info_hash}&dn={quote(first_line)}&tr=udp://open.demonii.com:1337/announce&tr=udp://tracker.openbittorrent.com:80&tr=udp://tracker.opentrackr.org:1337/announce"
+                            results.append({"title": name_display, "quality": quality, "size": size, "link": magnet, "is_hindi": is_hindi_stream})
+                    except Exception: pass
+    except Exception: pass
+
+    # ৩. ব্যাকআপ YTS ইঞ্জিন
+    if len(results) < 2 and lang != "hindi":
+        try:
+            yts_url = f"https://yts.mx/api/v2/list_movies.json?query_term={quote(query)}&limit=4"
+            y_res = cffi_requests.get(yts_url, headers=headers, timeout=6).json()
+            if y_res.get("data", {}).get("movies"):
+                for m in y_res["data"]["movies"]:
+                    for t in m.get("torrents", []):
+                        hash_val = t.get("hash")
+                        title = f"{m.get('title')} ({m.get('year')}) [{t.get('quality')}]"
+                        magnet = f"magnet:?xt=urn:btih:{hash_val}&dn={quote(title)}&tr=udp://open.demonii.com:1337/announce&tr=udp://tracker.openbittorrent.com:80"
+                        results.append({"title": title, "quality": t.get("quality", "720p"), "size": t.get("size", "N/A"), "link": magnet, "is_hindi": False})
         except Exception: pass
 
     return results
+
+@app.post("/api/save-cookie")
+async def save_cookie(request: Request):
+    data = await request.json()
+    c = data.get("cookies_txt", "")
+    if c.strip():
+        with open(COOKIE_FILE, "w", encoding="utf-8") as f:
+            f.write(c.strip())
+        add_log("🍪 Cookies updated & saved on server.")
+    else:
+        if os.path.exists(COOKIE_FILE): os.remove(COOKIE_FILE)
+        add_log("🍪 Cookies removed from server.")
+    return {"status": "ok"}
 
 @app.post("/api/register")
 async def register(request: Request):
@@ -517,43 +737,43 @@ async def cancel_task():
         except: pass
     return {"status": "cancelling"}
 
-# ----------------- Helper Functions -----------------
+@app.post("/api/kill")
+async def kill_workflow():
+    add_log("🛑 Entire workflow terminated by user!", True)
+    async def shutdown_task():
+        await asyncio.sleep(1)
+        os._exit(0)
+    asyncio.create_task(shutdown_task())
+    return {"status": "killed"}
+
+# ----------------- Downloader & Transcoder Engine -----------------
 
 def is_media_file(filename):
     ext = os.path.splitext(filename)[1].lower()
     return ext in ['.mp4', '.mkv', '.avi', '.mov', '.webm', '.flac', '.mp3', '.m4a', '.wav', '.aac', '.ts']
 
 def get_final_downloaded_file(output_dir):
-    """ডাউনলোড ফোল্ডারের আসল ফাইলটি নির্বাচন করে"""
     files = glob.glob(os.path.join(output_dir, "*"))
-    valid = [
-        f for f in files 
-        if not f.endswith(('.aria2', '.part', '.ytdl')) and os.path.isfile(f)
-    ]
+    valid = [f for f in files if not f.endswith(('.aria2', '.part', '.ytdl')) and os.path.isfile(f)]
     if not valid: return None
     return max(valid, key=os.path.getsize)
 
 def is_direct_download_url(url):
-    """চেক করে লিঙ্কটি সরাসরি ফাইল (যেমন zip, rar, apk, pdf, ইত্যাদি) কি না"""
-    parsed = urlparse(url)
-    clean_path = parsed.path.lower()
+    clean_path = urlparse(url).path.lower()
     direct_extensions = [
         '.zip', '.rar', '.7z', '.tar', '.gz', '.bz2', '.xz',
         '.apk', '.exe', '.msi', '.dmg', '.pkg', '.deb', '.rpm',
-        '.iso', '.bin', '.img',
-        '.pdf', '.epub', '.docx', '.xlsx', '.pptx', '.txt'
+        '.iso', '.bin', '.img', '.pdf', '.epub', '.docx', '.xlsx', '.pptx', '.txt'
     ]
     return any(clean_path.endswith(ext) for ext in direct_extensions)
 
 def is_known_streaming_site(url):
-    """চেক করে লিঙ্কটি কোনো ভিডিও স্ট্রিমিং বা m3u8 প্লেলিস্ট কি না"""
     streaming_domains = [
         "youtube.com", "youtu.be", "facebook.com", "fb.watch", "instagram.com",
         "twitter.com", "x.com", "tiktok.com", "vimeo.com", "dailymotion.com",
         "reddit.com", "twitch.tv", "xhamster", "xnxx", "pornhub", "spankbang", "redtube"
     ]
-    if ".m3u8" in url.lower() or "hls" in url.lower():
-        return True
+    if ".m3u8" in url.lower() or "hls" in url.lower(): return True
     return any(d in url.lower() for d in streaming_domains)
 
 def get_video_metadata(video_path):
@@ -631,14 +851,12 @@ async def convert_to_mp3(file_path, audio_quality="320k"):
     base_dir = os.path.dirname(file_path)
     base_name = os.path.splitext(os.path.basename(file_path))[0]
     out_mp3 = os.path.join(base_dir, f"{base_name}.mp3")
-    
     cmd = ["ffmpeg", "-y", "-i", file_path, "-vn", "-c:a", "libmp3lame", "-b:a", audio_quality, out_mp3]
     success = await run_ffmpeg_with_live_progress_async(cmd, total_dur, f"Converting Audio ({audio_quality})")
     if success and os.path.exists(out_mp3) and os.path.getsize(out_mp3) > 1000:
         if file_path != out_mp3 and os.path.exists(file_path):
             try: os.remove(file_path)
             except: pass
-        add_log("✅ Audio conversion completed!")
         return out_mp3
     return file_path
 
@@ -646,13 +864,11 @@ async def convert_video_resolution(file_path, target_height):
     if not str(target_height).isdigit(): return file_path
     target_h = int(target_height)
     dur, w, h, _ = get_video_metadata(file_path)
-    
     add_log(f"🎬 Transcoding video to {target_h}p (Universal YUV420P)...")
     total_dur = dur if dur > 0 else get_media_duration(file_path)
     base_dir = os.path.dirname(file_path)
     base_name = os.path.splitext(os.path.basename(file_path))[0]
     out_res = os.path.join(base_dir, f"{base_name}_{target_h}p.mp4")
-    
     cmd = [
         "ffmpeg", "-y", "-i", file_path,
         "-vf", f"scale=-2:{target_h}",
@@ -675,7 +891,6 @@ async def apply_watermark(file_path, text):
     dur, _, _, _ = get_video_metadata(file_path)
     base_dir = os.path.dirname(file_path)
     out_wm = os.path.join(base_dir, "wm_" + os.path.basename(file_path))
-
     vf_filter = f"drawtext=text='{text}':x=w-tw-20:y=h-th-20:fontsize=24:fontcolor=white@0.85:shadowcolor=black@0.6:shadowx=2:shadowy=2"
     cmd = [
         "ffmpeg", "-y", "-i", file_path, "-vf", vf_filter,
@@ -699,7 +914,7 @@ def modify_file_metadata(file_path):
     except Exception: pass
 
 async def try_cobalt_fallback(url, output_dir):
-    cobalt_instances = ["https://api.cobalt.tools", "https://cobalt-api.kwiatekm.tokyo", "https://dl.khann.me/api"]
+    cobalt_instances = ["https://cobalt-api.kwiatekm.tokyo", "https://dl.khann.me/api", "https://api.cobalt.tools"]
     for api in cobalt_instances:
         try:
             res = cffi_requests.post(api, json={"url": url}, headers={"Accept": "application/json"}, timeout=12).json()
@@ -715,16 +930,14 @@ async def try_cobalt_fallback(url, output_dir):
         except Exception: continue
     return None
 
-# ----------------- True Universal Downloader Engine -----------------
-
 async def download_file_universal(url, output_dir="downloads", cookies_txt=None):
     global CANCEL_REQUESTED, CURRENT_SUBPROCESS
     os.makedirs(output_dir, exist_ok=True)
     loop = asyncio.get_running_loop()
 
-    # ১. টরেন্ট ও ম্যাগনেট লিঙ্ক হ্যান্ডলার
+    # ১. টরেন্ট / ম্যাগনেট লিঙ্ক
     if url.startswith("magnet:?") or url.endswith(".torrent"):
-        add_log("🧲 Torrent/Magnet detected. Aria2c Multi-connection starting...")
+        add_log("🧲 Torrent/Magnet detected. Starting aria2c...")
         cmd = ["aria2c", "--dir", output_dir, "--seed-time=0", "--max-connection-per-server=16", "--split=16", url]
         process = await asyncio.create_subprocess_exec(*cmd, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
         CURRENT_SUBPROCESS = process
@@ -746,18 +959,12 @@ async def download_file_universal(url, output_dir="downloads", cookies_txt=None)
         CURRENT_SUBPROCESS = None
         return get_final_downloaded_file(output_dir)
 
-    # ২. M3U8 লাইভ ও স্ট্রিমিং প্লেলিস্ট হ্যান্ডলার
+    # ২. M3U8 লাইভ ও স্ট্রিমিং প্লেলিস্ট
     if ".m3u8" in url.lower():
-        add_log("📺 M3U8 Stream Detected! Downloading and muxing fragments into MP4...")
+        add_log("📺 M3U8 Stream Detected! Muxing fragments into MP4...")
         out_target = os.path.join(output_dir, "HLS_Stream.mp4")
         try:
-            cmd = [
-                "yt-dlp",
-                "--concurrent-fragments", "16",
-                "--merge-output-format", "mp4",
-                "-o", os.path.join(output_dir, "%(title).80s.%(ext)s"),
-                url
-            ]
+            cmd = ["yt-dlp", "--concurrent-fragments", "16", "--merge-output-format", "mp4", "-o", os.path.join(output_dir, "%(title).80s.%(ext)s"), url]
             process = await asyncio.create_subprocess_exec(*cmd, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
             CURRENT_SUBPROCESS = process
             await process.wait()
@@ -766,28 +973,21 @@ async def download_file_universal(url, output_dir="downloads", cookies_txt=None)
             if res: return res
         except Exception: pass
 
-        add_log("🔄 Falling back to FFmpeg native HLS grabber...")
-        cmd_ffmpeg = [
-            "ffmpeg", "-y", "-protocol_whitelist", "file,http,https,tcp,tls,crypto",
-            "-i", url, "-c", "copy", "-bsf:a", "aac_adtstoasc", out_target
-        ]
+        cmd_ffmpeg = ["ffmpeg", "-y", "-protocol_whitelist", "file,http,https,tcp,tls,crypto", "-i", url, "-c", "copy", "-bsf:a", "aac_adtstoasc", out_target]
         p_ff = await asyncio.create_subprocess_exec(*cmd_ffmpeg, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
         CURRENT_SUBPROCESS = p_ff
         await p_ff.wait()
         CURRENT_SUBPROCESS = None
         if os.path.exists(out_target): return out_target
 
-    # ৩. মেগা লিঙ্ক
+    # ৩. ক্লাউড প্রোভাইডার (Mega, GDrive, Terabox)
     if "mega.nz" in url or "mega.co.nz" in url:
         add_log("☁️ Mega.nz detected...")
         try:
             from mega import Mega
-            mega = Mega()
-            m = mega.login()
-            return await asyncio.to_thread(m.download_url, url, dest_path=output_dir)
+            return await asyncio.to_thread(Mega().login().download_url, url, dest_path=output_dir)
         except Exception as e: add_log(f"❌ Mega error: {e}", True)
 
-    # ৪. গুগল ড্রাইভ
     if "drive.google.com" in url:
         add_log("☁️ Google Drive detected...")
         try:
@@ -796,7 +996,6 @@ async def download_file_universal(url, output_dir="downloads", cookies_txt=None)
             if res and os.path.exists(res): return res
         except Exception as e: add_log(f"❌ GDrive error: {e}", True)
 
-    # ৫. তেরাবক্স
     if any(k in url for k in ["terabox", "1024tera", "freeterabox", "teraboxapp"]):
         add_log("☁️ Terabox processing...")
         try:
@@ -806,16 +1005,9 @@ async def download_file_universal(url, output_dir="downloads", cookies_txt=None)
             elif "url" in res: url = res["url"]
         except Exception: pass
 
-    # ৬. কুকিজ ফাইল (ডাউনলোড ফোল্ডারের বাইরে)
-    cookie_path = None
-    if cookies_txt and len(cookies_txt.strip()) > 10:
-        cookie_path = "universal_session_cookies.txt"
-        with open(cookie_path, "w", encoding="utf-8") as f:
-            f.write(cookies_txt.strip())
-
-    # ৭. ডিরেক্ট ফাইল লিঙ্ক হলে সরাসরি Aria2c (ZIP, RAR, APK, EXE, ISO, PDF ইত্যাদি)
+    # ৪. ডিরেক্ট ফাইল লিঙ্ক (ZIP, RAR, APK, ISO, EXE, PDF, ইত্যাদি)
     if is_direct_download_url(url):
-        add_log("📦 Direct Universal File detected (.zip, .apk, .iso, etc.). Downloading with Aria2c 16-threads...")
+        add_log("📦 Direct Universal File detected (.zip, .apk, .iso). Downloading with Aria2c...")
         cmd = ["aria2c", "-x", "16", "-s", "16", "--content-disposition=true", "-d", output_dir, url]
         process = await asyncio.create_subprocess_exec(*cmd, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
         CURRENT_SUBPROCESS = process
@@ -824,9 +1016,18 @@ async def download_file_universal(url, output_dir="downloads", cookies_txt=None)
         f = get_final_downloaded_file(output_dir)
         if f: return f
 
-    # ৮. স্ট্রিমিং ও ভিডিও সাইট (YouTube, Xhamster, XNXX, Facebook, ইত্যাদির জন্য yt-dlp)
+    # ৫. কুকিজ পাথ চেক (সার্ভার বা পেস্ট করা কুকিজ)
+    cookie_file_path = None
+    if cookies_txt and len(cookies_txt.strip()) > 10:
+        cookie_file_path = "runtime_cookies.txt"
+        with open(cookie_file_path, "w", encoding="utf-8") as f:
+            f.write(cookies_txt.strip())
+    elif os.path.exists(COOKIE_FILE) and os.path.getsize(COOKIE_FILE) > 10:
+        cookie_file_path = COOKIE_FILE
+
+    # ৬. স্ট্রিমিং ও ভিডিও সাইট (Anti-Bot Bypass)
     if is_known_streaming_site(url) or not is_direct_download_url(url):
-        add_log("📺 Streaming Engine checking URL...")
+        add_log("📺 Streaming Engine checking URL with Anti-Bot Spoofing...")
         try:
             import yt_dlp
             last_p = 0
@@ -853,11 +1054,15 @@ async def download_file_universal(url, output_dir="downloads", cookies_txt=None)
                 'no_warnings': True,
                 'retries': 5,
                 'extractor_args': {
-                    'youtube': {'player_client': ['web_safari', 'web_embedded', 'mweb', 'ios']}
+                    'youtube': {'player_client': ['tv_embedded', 'web_embedded', 'ios', 'android', 'mweb']}
+                },
+                'http_headers': {
+                    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36'
                 }
             }
-            if cookie_path and os.path.exists(cookie_path):
-                ydl_opts['cookiefile'] = cookie_path
+            if cookie_file_path and os.path.exists(cookie_file_path):
+                add_log("🍪 Active Cookies applied to downloader.")
+                ydl_opts['cookiefile'] = cookie_file_path
 
             def run_ytdlp():
                 with yt_dlp.YoutubeDL(ydl_opts) as ydl:
@@ -869,15 +1074,15 @@ async def download_file_universal(url, output_dir="downloads", cookies_txt=None)
             res = await asyncio.to_thread(run_ytdlp)
             if res and os.path.exists(res): return res
         except Exception as e:
-            add_log(f"ℹ️ Streaming engine note: {e}")
+            add_log(f"ℹ️ Engine note: {e}")
 
-    # ৯. YouTube Cobalt Fallback
+    # ৭. YouTube Fallback Engine
     if "youtube.com" in url or "youtu.be" in url:
         cobalt_res = await try_cobalt_fallback(url, output_dir)
         if cobalt_res: return cobalt_res
 
-    # ১০. ইউনিভার্সাল ফলব্যাক (যেকোনো সাধারণ ফাইলের জন্য Aria2c)
-    add_log("🌐 Executing Universal Aria2c Engine (Preserving server filename)...")
+    # ৮. ইউনিভার্সাল ফলব্যাক (Aria2c)
+    add_log("🌐 Executing Universal Aria2c Engine (Preserving filename)...")
     cmd = ["aria2c", "-x", "16", "-s", "16", "--content-disposition=true", "-d", output_dir, url]
     process = await asyncio.create_subprocess_exec(*cmd, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
     CURRENT_SUBPROCESS = process
@@ -910,7 +1115,7 @@ def process_large_file(file_path, max_size_bytes=2000*1024*1024):
             if os.path.exists(part_filename): output_files.append(part_filename)
         return output_files, "STREAMABLE_MEDIA"
     else:
-        add_log("📦 Universal File > 2GB (ZIP/APK/ISO/Soft). Splitting with 7z Multi-Part...")
+        add_log("📦 Universal File > 2GB (ZIP/APK/ISO). Splitting with 7z Multi-Part...")
         zip_output = os.path.join(base_dir, f"{file_name}.7z")
         subprocess.run(["7z", "a", "-v1950m", zip_output, file_path], stdout=subprocess.DEVNULL)
         part_files = sorted(glob.glob(os.path.join(base_dir, f"{file_name}.7z.*")))
