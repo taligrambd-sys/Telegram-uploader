@@ -21,7 +21,6 @@ except ImportError:
 app = FastAPI()
 
 DB_FILE = "users.db"
-COOKIE_FILE = "cookies.txt"
 
 def init_db():
     conn = sqlite3.connect(DB_FILE)
@@ -66,7 +65,7 @@ def add_log(msg, is_error=False):
     except RuntimeError:
         pass
 
-# ----------------- UI Dashboard -----------------
+# ----------------- UI (Clean English Dashboard) -----------------
 HTML_UI = """
 <!DOCTYPE html>
 <html lang="en">
@@ -78,7 +77,7 @@ HTML_UI = """
     <style>
         * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Inter', sans-serif; }
         body { background: #0b0f19; color: #f8fafc; display: flex; justify-content: center; padding: 25px 12px; }
-        .container { width: 100%; max-width: 720px; background: #161f30; padding: 25px; border-radius: 14px; box-shadow: 0 10px 30px rgba(0,0,0,0.6); }
+        .container { width: 100%; max-width: 700px; background: #161f30; padding: 25px; border-radius: 14px; box-shadow: 0 10px 30px rgba(0,0,0,0.6); }
         .top-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
         h2 { color: #38bdf8; font-weight: 700; font-size: 20px; }
         .form-group { margin-bottom: 14px; }
@@ -110,11 +109,6 @@ HTML_UI = """
         .checkbox-container { display: flex; align-items: center; gap: 8px; margin-top: 12px; background: #0f172a; padding: 10px; border-radius: 6px; border: 1px solid #334155; }
         .checkbox-container input { width: 17px; height: 17px; accent-color: #38bdf8; cursor: pointer; }
         .checkbox-container label { margin: 0; cursor: pointer; color: #e2e8f0; font-size: 13px; }
-        
-        .cookie-card { background: #0f172a; border: 1px dashed #38bdf8; border-radius: 8px; padding: 12px; margin-bottom: 15px; }
-        .cookie-card summary { cursor: pointer; color: #38bdf8; font-size: 13px; font-weight: 600; outline: none; }
-        .cookie-body { margin-top: 10px; }
-        
         .footer-kill { margin-top: 25px; padding-top: 15px; border-top: 1px dashed #334155; text-align: center; }
         .btn-kill { background: #475569 !important; width: auto; padding: 8px 18px; font-size: 12px; margin: 0; color: #cbd5e1; }
         .btn-kill:hover { background: #dc2626 !important; color: #fff; }
@@ -140,7 +134,7 @@ HTML_UI = """
         <!-- Dashboard Section -->
         <div id="dashboard_section" class="hidden">
             <div class="top-bar">
-                <h2>⚡ Universal Cloud Uploader Pro</h2>
+                <h2>âš¡ Universal Cloud Uploader</h2>
                 <button class="btn-logout" onclick="logout()">Logout</button>
             </div>
             
@@ -153,30 +147,14 @@ HTML_UI = """
                 <div class="col form-group"><label>Target Channel / Group ID</label><input type="text" id="chat_id" placeholder="@mychannel or -100xxxxxxxxxx"></div>
             </div>
 
-            <!-- YouTube Cookies Configuration -->
-            <details class="cookie-card">
-                <summary>🍪 YouTube Bot Bypass / Cookies Settings <span id="cookie_badge" style="font-size: 11px; color: #94a3b8;">(Click to expand)</span></summary>
-                <div class="cookie-body">
-                    <p style="font-size: 12px; color: #94a3b8; margin-bottom: 8px;">
-                        Paste Netscape format cookies or select a <code>cookies.txt</code> file to bypass YouTube "Sign-in to confirm you're not a bot" restrictions.
-                    </p>
-                    <input type="file" id="cookie_file_input" accept=".txt" style="margin-bottom: 8px; color: #94a3b8; font-size: 12px;">
-                    <textarea id="cookie_text" rows="3" placeholder="# Netscape HTTP Cookie File&#10;.youtube.com TRUE / TRUE 1750000000 SOCS ..."></textarea>
-                    <div style="display: flex; gap: 8px; margin-top: 8px;">
-                        <button style="padding: 7px; font-size: 12px; background: #0284c7;" onclick="saveCookies()">💾 Save Cookies</button>
-                        <button style="padding: 7px; font-size: 12px; background: #ef4444;" onclick="deleteCookies()">🗑️ Clear Cookies</button>
-                    </div>
-                </div>
-            </details>
-
             <!-- Conversion Options -->
             <div class="row">
                 <div class="col form-group">
                     <label>Upload Mode / Action</label>
                     <select id="upload_mode" onchange="toggleFormatOptions()">
-                        <option value="original">📦 Original File / Native Video</option>
-                        <option value="video">🎥 Convert Video (Resolution Scaling)</option>
-                        <option value="audio">🎵 Convert Audio (Extract to MP3)</option>
+                        <option value="original">ðŸ“¦ Original File (No Conversion / Fast)</option>
+                        <option value="video">ðŸŽ¥ Convert Video (Resolution Scaling)</option>
+                        <option value="audio">ðŸŽµ Convert Audio (Extract to MP3)</option>
                     </select>
                 </div>
                 <div class="col form-group hidden" id="video_quality_group">
@@ -202,18 +180,18 @@ HTML_UI = """
             </div>
 
             <div class="form-group">
-                <label>Download URLs (Supports YouTube, Adult Sites, Direct Links, Drive, Mega)</label>
-                <textarea id="file_urls" rows="4" placeholder="https://www.youtube.com/watch?v=...&#10;https://www.xnxx.com/video-...&#10;https://www.pornhub.com/view_video.php?...&#10;https://drive.google.com/file/d/..."></textarea>
+                <label>Download URLs (Enter one link per line)</label>
+                <textarea id="file_urls" rows="4" placeholder="https://example.com/movie.mp4&#10;https://drive.google.com/file/d/...&#10;https://streamingsite.com/video.mkv"></textarea>
             </div>
 
             <div class="checkbox-container">
                 <input type="checkbox" id="auto_shutdown">
-                <label for="auto_shutdown">🛑 Auto-shutdown workflow when all uploads are finished</label>
+                <label for="auto_shutdown">ðŸ›‘ Auto-shutdown workflow when all uploads are finished</label>
             </div>
 
             <div class="btn-row">
-                <button id="startBtn" onclick="startProcess()" style="flex: 1;">🚀 Start Processing & Upload</button>
-                <button id="cancelBtn" class="btn-cancel" onclick="cancelCurrentTask()" disabled>🛑 Cancel Task</button>
+                <button id="startBtn" onclick="startProcess()" style="flex: 1;">ðŸš€ Start Processing & Upload</button>
+                <button id="cancelBtn" class="btn-cancel" onclick="cancelCurrentTask()" disabled>ðŸ›‘ Cancel Task</button>
             </div>
 
             <!-- Progress Box -->
@@ -234,7 +212,7 @@ HTML_UI = """
 
             <!-- Footer Kill Switch -->
             <div class="footer-kill">
-                <button class="btn-kill" onclick="killWorkflow()">⚡ Kill Entire GitHub Actions Workflow</button>
+                <button class="btn-kill" onclick="killWorkflow()">âš¡ Kill Entire GitHub Actions Workflow</button>
             </div>
         </div>
     </div>
@@ -300,64 +278,7 @@ HTML_UI = """
                 const s = localStorage.getItem(id);
                 if(s) document.getElementById(id).value = s;
             });
-            checkCookieStatus();
-            setupCookieFileWatcher();
             connectWS();
-        }
-
-        function setupCookieFileWatcher() {
-            document.getElementById('cookie_file_input').addEventListener('change', function(e) {
-                const file = e.target.files[0];
-                if (!file) return;
-                const reader = new FileReader();
-                reader.onload = function(evt) {
-                    document.getElementById('cookie_text').value = evt.target.result;
-                };
-                reader.readAsText(file);
-            });
-        }
-
-        async function checkCookieStatus() {
-            try {
-                const res = await fetch('/api/cookie_status');
-                const data = await res.json();
-                const badge = document.getElementById('cookie_badge');
-                if (data.has_cookies) {
-                    badge.innerHTML = "✅ <span style='color: #4ade80;'>Cookies Active (" + data.size + " bytes)</span>";
-                } else {
-                    badge.innerHTML = "⚠️ <span style='color: #f87171;'>No Cookies Found</span>";
-                }
-            } catch(e) {}
-        }
-
-        async function saveCookies() {
-            const cookies = document.getElementById('cookie_text').value.trim();
-            if(!cookies) return alert("Please paste cookie data or choose a file first!");
-            try {
-                const res = await fetch('/api/save_cookies', {
-                    method: 'POST',
-                    headers: {'Content-Type': 'application/json'},
-                    body: JSON.stringify({cookies})
-                });
-                const d = await res.json();
-                alert(d.message || "Cookies saved!");
-                checkCookieStatus();
-            } catch(e) {
-                alert("Error saving cookies: " + e.message);
-            }
-        }
-
-        async function deleteCookies() {
-            if(!confirm("Are you sure you want to clear saved cookies?")) return;
-            try {
-                await fetch('/api/delete_cookies', { method: 'POST' });
-                document.getElementById('cookie_text').value = '';
-                document.getElementById('cookie_file_input').value = '';
-                alert("Cookies deleted.");
-                checkCookieStatus();
-            } catch(e) {
-                alert("Error clearing cookies: " + e.message);
-            }
         }
 
         function logout() {
@@ -448,6 +369,7 @@ HTML_UI = """
             }
         }
 
+        // Check active session
         if(localStorage.getItem('auth_session_user')) {
             showDashboard();
         }
@@ -502,35 +424,11 @@ async def login(request: Request):
         
     return {"status": "ok"}
 
-@app.get("/api/cookie_status")
-async def get_cookie_status():
-    exists = os.path.exists(COOKIE_FILE) and os.path.getsize(COOKIE_FILE) > 5
-    size = os.path.getsize(COOKIE_FILE) if exists else 0
-    return {"has_cookies": exists, "size": size}
-
-@app.post("/api/save_cookies")
-async def save_cookies(request: Request):
-    data = await request.json()
-    cookies = data.get("cookies", "").strip()
-    if not cookies:
-        raise HTTPException(status_code=400, detail="Empty cookie data provided.")
-    with open(COOKIE_FILE, "w", encoding="utf-8") as f:
-        f.write(cookies)
-    add_log("🍪 New cookies saved to cookies.txt successfully!")
-    return {"status": "ok", "message": "Cookies saved successfully!"}
-
-@app.post("/api/delete_cookies")
-async def delete_cookies():
-    if os.path.exists(COOKIE_FILE):
-        os.remove(COOKIE_FILE)
-    add_log("🗑️ cookies.txt removed.")
-    return {"status": "ok"}
-
 @app.post("/api/cancel")
 async def cancel_task():
     global CANCEL_REQUESTED, CURRENT_SUBPROCESS
     CANCEL_REQUESTED = True
-    add_log("🛑 Task cancellation requested by user!", True)
+    add_log("ðŸ›‘ Task cancellation requested by user!", True)
     if CURRENT_SUBPROCESS:
         try: CURRENT_SUBPROCESS.kill()
         except Exception: pass
@@ -538,14 +436,14 @@ async def cancel_task():
 
 @app.post("/api/kill")
 async def kill_workflow():
-    add_log("🛑 Entire workflow terminated by user!", True)
+    add_log("ðŸ›‘ Entire workflow terminated by user!", True)
     async def shutdown_task():
         await asyncio.sleep(1)
         os._exit(0)
     asyncio.create_task(shutdown_task())
     return {"status": "killed"}
 
-# ----------------- Downloader & Transcoder Engine -----------------
+# ----------------- Downloader & 8-bit YUV420P Transcoder Core -----------------
 
 def is_media_file(filename):
     ext = os.path.splitext(filename)[1].lower()
@@ -664,7 +562,7 @@ async def run_ffmpeg_with_live_progress_async(cmd, total_duration, label):
     return process.returncode == 0 and not CANCEL_REQUESTED
 
 async def convert_to_mp3(file_path, audio_quality="320k"):
-    add_log(f"🎵 Encoding to MP3 Audio ({audio_quality})...")
+    add_log(f"ðŸŽµ Encoding to MP3 Audio ({audio_quality})...")
     total_dur = get_media_duration(file_path)
     base_dir = os.path.dirname(file_path)
     base_name = os.path.splitext(os.path.basename(file_path))[0]
@@ -680,7 +578,7 @@ async def convert_to_mp3(file_path, audio_quality="320k"):
         if file_path != out_mp3 and os.path.exists(file_path):
             try: os.remove(file_path)
             except: pass
-        add_log("✅ Audio conversion completed!")
+        add_log("âœ… Audio conversion completed!")
         return out_mp3
     return file_path
 
@@ -702,7 +600,7 @@ async def convert_video_resolution(file_path, target_height):
     target_h = int(target_height)
     dur, w, h, thumb = get_video_metadata(file_path)
     
-    add_log(f"🎬 Transcoding video to {target_h}p (8-bit Universal YUV420P)...")
+    add_log(f"ðŸŽ¬ Transcoding video to {target_h}p (8-bit Universal YUV420P)...")
     total_dur = dur if dur > 0 else get_media_duration(file_path)
     base_dir = os.path.dirname(file_path)
     base_name = os.path.splitext(os.path.basename(file_path))[0]
@@ -725,7 +623,7 @@ async def convert_video_resolution(file_path, target_height):
         if os.path.exists(file_path) and file_path != out_res:
             try: os.remove(file_path)
             except: pass
-        add_log(f"✅ Video successfully transcoded to {target_h}p!")
+        add_log(f"âœ… Video successfully transcoded to {target_h}p!")
         return out_res
     return file_path
 
@@ -742,93 +640,37 @@ def modify_file_metadata(file_path):
                 f.write(b"\x00")
     except Exception: pass
 
-# ----------------- Robust Video Platform & Direct Downloader -----------------
-
-async def download_with_ytdlp(url, output_dir):
-    """উন্নত yt-dlp ডাউনলোডার যা ইউটিউব, পর্নহাব, xnxx এবং সোশ্যাল ভিডিও ডাউনলোডের জন্য প্রস্তুত।"""
-    global CANCEL_REQUESTED
-    import yt_dlp
-    loop = asyncio.get_running_loop()
-    last_p = 0
-    
-    def my_hook(d):
-        nonlocal last_p
-        if CANCEL_REQUESTED:
-            raise Exception("Cancelled by user")
-        if d['status'] == 'downloading':
-            p_str = d.get('_percent_str', '0%').replace('%', '').strip()
-            try: p = float(p_str)
-            except: p = 0.0
-            if p - last_p >= 1.5 or p >= 100:
-                last_p = p
-                STATE["percent"] = p
-                speed = d.get('_speed_str', 'N/A')
-                eta = d.get('_eta_str', 'N/A')
-                STATE["task_label"] = f"Downloading: {p:.1f}% | Speed: {speed} | ETA: {eta}"
-                asyncio.run_coroutine_threadsafe(
-                    broadcast({"type": "progress", "percent": p, "label": STATE["task_label"]}),
-                    loop
-                )
-
-    ydl_opts = {
-        'outtmpl': os.path.join(output_dir, "%(title).100s.%(ext)s"),
-        'progress_hooks': [my_hook],
-        'format': 'bestvideo[ext=mp4]+bestaudio[ext=m4a]/bestvideo+bestaudio/best',
-        'merge_output_format': 'mp4',
-        'nocheckcertificate': True,
-        'no_warnings': True,
-        'retries': 10,
-        'fragment_retries': 10,
-        'concurrent_fragment_downloads': 4,
-        'quiet': True,
-        'buffersize': 1024 * 1024
-    }
-
-    # কুকি ফাইল সক্রিয় থাকলে তা ইঞ্জিন এ যোগ হবে
-    if os.path.exists(COOKIE_FILE) and os.path.getsize(COOKIE_FILE) > 5:
-        add_log("🍪 Injecting cookies into yt-dlp engine...")
-        ydl_opts['cookiefile'] = COOKIE_FILE
-
-    def run_ytdlp():
-        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-            info = ydl.extract_info(url, download=True)
-            fname = ydl.prepare_filename(info)
-            # যদি ফাইলটি মার্জ হয়ে mp4 হয়ে থাকে
-            base_no_ext = os.path.splitext(fname)[0]
-            if os.path.exists(fname): return fname
-            if os.path.exists(base_no_ext + ".mp4"): return base_no_ext + ".mp4"
-            if os.path.exists(base_no_ext + ".mkv"): return base_no_ext + ".mkv"
-            files = glob.glob(os.path.join(output_dir, "*"))
-            return files[0] if files else None
-
-    return await asyncio.to_thread(run_ytdlp)
-
 async def download_file_with_progress(url, output_dir="downloads"):
     global CANCEL_REQUESTED
     os.makedirs(output_dir, exist_ok=True)
-    domain = urlparse(url).netloc.lower()
+    domain = urlparse(url).netloc
     
-    # ১. ক্লাউড সার্ভিস হ্যান্ডলার (Mega, Google Drive, Terabox)
+    headers = {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+        'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+        'Referer': f"https://{domain}/"
+    }
+
     if "mega.nz" in url or "mega.co.nz" in url:
-        add_log("☁️ Mega.nz link detected...")
+        add_log("â˜ï¸ Mega.nz link detected...")
         try:
             from mega import Mega
             mega = Mega()
             m = mega.login()
             return await asyncio.to_thread(m.download_url, url, dest_path=output_dir)
-        except Exception as e: add_log(f"❌ Mega download failed: {e}", True)
+        except Exception as e: add_log(f"âŒ Mega download failed: {e}", True)
 
     if "drive.google.com" in url:
-        add_log("☁️ Google Drive link detected...")
+        add_log("â˜ï¸ Google Drive link detected...")
         try:
             import gdown
             output_file = os.path.join(output_dir, "gdrive_file")
             res = await asyncio.to_thread(gdown.download, url, output_file, quiet=False, fuzzy=True)
             if res and os.path.exists(res): return res
-        except Exception as e: add_log(f"❌ GDrive download failed: {e}", True)
+        except Exception as e: add_log(f"âŒ GDrive download failed: {e}", True)
 
     if any(k in url for k in ["terabox", "1024tera", "freeterabox", "teraboxapp"]):
-        add_log("☁️ Terabox bypass processing...")
+        add_log("â˜ï¸ Terabox bypass processing...")
         try:
             terabox_api = f"https://terabox-dl.qt-me.workers.dev/api?url={url}"
             res = cffi_requests.get(terabox_api, timeout=20).json()
@@ -836,32 +678,8 @@ async def download_file_with_progress(url, output_dir="downloads"):
             elif "url" in res: url = res["url"]
         except Exception: pass
 
-    # ২. যদি ভিডিও ও স্ট্রিমিং সাইট হয় (YouTube, Adult Sites, Social Media) -> সরাসরি yt-dlp এক্সট্র্যাক্টরে যাবে
-    streaming_platforms = [
-        "youtube.com", "youtu.be", "xnxx.com", "pornhub.com", "xvideos.com", 
-        "redtube.com", "youporn.com", "tiktok.com", "twitter.com", "x.com", 
-        "instagram.com", "facebook.com", "fb.watch", "vimeo.com", "dailymotion.com", "spankbang.com"
-    ]
-    is_streaming_site = any(site in domain or site in url.lower() for site in streaming_platforms)
-
-    if is_streaming_site:
-        add_log(f"🎬 Video platform recognized ({domain}). Launching Advanced Extractor...")
-        try:
-            result = await download_with_ytdlp(url, output_dir)
-            if result and os.path.exists(result):
-                return result
-        except Exception as e:
-            add_log(f"⚠️ Primary extractor warning: {e}. Trying direct stream...")
-
-    # ৩. ডিরেক্ট স্ট্রিম ডাউনলোড (Curl-cffi Chrome 124 ইম্পার্সোনেশন সহ)
-    headers = {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
-        'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-        'Referer': f"https://{domain}/"
-    }
-
     try:
-        add_log("🔗 Attempting direct stream download...")
+        add_log("ðŸ”— Attempting direct stream download...")
         def req_download():
             session = cffi_requests.Session(impersonate="chrome124")
             try:
@@ -900,18 +718,88 @@ async def download_file_with_progress(url, output_dir="downloads"):
         res = await asyncio.to_thread(req_download)
         if res and os.path.exists(res): return res
     except Exception:
-        pass
+        add_log("â„¹ï¸ Switching to yt-dlp extractor...")
 
-    # ৪. ফলব্যাক হিসেবে yt-dlp ট্রাই করা (যদি সাধারণ ডিরেক্ট ডাউনলোডে ফেইল করে)
-    if not is_streaming_site:
-        try:
-            add_log("ℹ️ Trying yt-dlp extractor fallback...")
-            res = await download_with_ytdlp(url, output_dir)
-            if res and os.path.exists(res): return res
-        except Exception as e:
-            add_log(f"❌ Fallback extractor failed: {e}", True)
+    try:
+        import yt_dlp
+        loop = asyncio.get_running_loop()
+        last_p = 0
+        def my_hook(d):
+            nonlocal last_p
+            if CANCEL_REQUESTED: raise Exception("Cancelled")
+            if d['status'] == 'downloading':
+                p_str = d.get('_percent_str', '0%').replace('%', '').strip()
+                try: p = float(p_str)
+                except: p = 0.0
+                if p - last_p >= 2 or p >= 100:
+                    last_p = p
+                    STATE["percent"] = p
+                    speed = d.get('_speed_str', 'N/A')
+                    STATE["task_label"] = f"Downloading: {p:.1f}% | Speed: {speed}"
+                    asyncio.run_coroutine_threadsafe(
+                        broadcast({"type": "progress", "percent": p, "label": STATE["task_label"]}),
+                        loop
+                    )
 
-    return None
+        ydl_opts = {
+            'outtmpl': os.path.join(output_dir, "%(title).100s.%(ext)s"),
+            'progress_hooks': [my_hook],
+            'format': 'best/bestvideo+bestaudio',
+            'nocheckcertificate': True,
+            'no_warnings': True,
+            'retries': 5
+        }
+
+        def run_ytdlp():
+            with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+                info = ydl.extract_info(url, download=True)
+                fname = ydl.prepare_filename(info)
+                if os.path.exists(fname): return fname
+                files = glob.glob(os.path.join(output_dir, "*"))
+                return files[0] if files else None
+
+        res = await asyncio.to_thread(run_ytdlp)
+        if res and os.path.exists(res): return res
+    except Exception as e:
+        add_log(f"âš ï¸ yt-dlp error: {e}")
+
+    try:
+        def req_download_fallback():
+            session = cffi_requests.Session(impersonate="chrome124")
+            try:
+                r = session.get(url, headers=headers, stream=True, allow_redirects=True, timeout=60)
+                r.raise_for_status()
+                total = int(r.headers.get('content-length', 0))
+                filename = extract_filename_from_url_or_headers(url, r.headers)
+                file_path = os.path.join(output_dir, filename)
+                dl = 0
+                last_p = 0
+                with open(file_path, 'wb') as f:
+                    for chunk in r.iter_content(chunk_size=2*1024*1024):
+                        if CANCEL_REQUESTED: raise Exception("Cancelled")
+                        if chunk:
+                            dl += len(chunk)
+                            f.write(chunk)
+                            if total:
+                                pct = (dl / total) * 100
+                                if pct - last_p >= 2 or pct >= 100:
+                                    last_p = pct
+                                    STATE["percent"] = pct
+                                    STATE["task_label"] = f"Downloading: {pct:.1f}% ({dl//(1024*1024)}/{total//(1024*1024)} MB)"
+                                    asyncio.run_coroutine_threadsafe(
+                                        broadcast({"type": "progress", "percent": pct, "label": STATE["task_label"]}),
+                                        loop
+                                    )
+                r.close()
+                return file_path
+            finally:
+                session.close()
+
+        loop = asyncio.get_running_loop()
+        return await asyncio.to_thread(req_download_fallback)
+    except Exception as e:
+        add_log(f"âŒ Download failed: {e}", True)
+        return None
 
 def process_large_file(file_path, max_size_bytes=2000*1024*1024):
     file_size = os.path.getsize(file_path)
@@ -921,7 +809,7 @@ def process_large_file(file_path, max_size_bytes=2000*1024*1024):
     file_name = os.path.splitext(os.path.basename(file_path))[0]
     
     if ext in ['.mp4', '.mkv', '.avi', '.mov', '.webm', '.flac']:
-        add_log("✂️ File > 2GB. Splitting into streamable parts...")
+        add_log("âœ‚ï¸ File > 2GB. Splitting into streamable parts...")
         cmd_dur = ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", file_path]
         res = subprocess.run(cmd_dur, stdout=subprocess.PIPE, text=True)
         try: total_duration = float(res.stdout.strip())
@@ -941,7 +829,7 @@ def process_large_file(file_path, max_size_bytes=2000*1024*1024):
             if os.path.exists(part_filename): output_files.append(part_filename)
         return output_files, "STREAMABLE_MEDIA"
     else:
-        add_log("📦 File > 2GB. Splitting into 7z archive parts...")
+        add_log("ðŸ“¦ File > 2GB. Splitting into 7z archive parts...")
         zip_output = os.path.join(base_dir, f"{file_name}.7z")
         subprocess.run(["7z", "a", "-v2g", zip_output, file_path], stdout=subprocess.DEVNULL)
         part_files = sorted(glob.glob(os.path.join(base_dir, f"{file_name}.7z.*")))
@@ -963,16 +851,16 @@ async def background_worker(api_id, api_hash, bot_token, chat_id, urls, auto_shu
         
         for idx, url in enumerate(urls, 1):
             if CANCEL_REQUESTED:
-                add_log("🛑 Process cancelled by user!", True)
+                add_log("ðŸ›‘ Process cancelled by user!", True)
                 break
 
             STATE["current_url_index"] = idx
             add_log(f"\n==========================================")
-            add_log(f"🔄 Processing ({idx}/{len(urls)}): {url}")
+            add_log(f"ðŸ”„ Processing ({idx}/{len(urls)}): {url}")
             add_log(f"==========================================")
             
             if idx > 1:
-                add_log("⏳ Cooldown delay (3s)...")
+                add_log("â³ Cooldown delay (3s)...")
                 await asyncio.sleep(3)
 
             download_dir = f"temp_task_{idx}"
@@ -992,7 +880,7 @@ async def background_worker(api_id, api_hash, bot_token, chat_id, urls, auto_shu
                     if CANCEL_REQUESTED: break
 
                     raw_size_mb = os.path.getsize(raw_file) / (1024 * 1024)
-                    add_log(f"📦 File Ready: {os.path.basename(raw_file)} ({raw_size_mb:.2f} MB)")
+                    add_log(f"ðŸ“¦ File Ready: {os.path.basename(raw_file)} ({raw_size_mb:.2f} MB)")
                     
                     modify_file_metadata(raw_file)
                     files_to_upload, mode = process_large_file(raw_file)
@@ -1002,7 +890,7 @@ async def background_worker(api_id, api_hash, bot_token, chat_id, urls, auto_shu
 
                         p_size_mb = os.path.getsize(f_path) / (1024 * 1024)
                         fname = os.path.basename(f_path)
-                        add_log(f"📤 Uploading ({p_idx}/{len(files_to_upload)}): {fname}")
+                        add_log(f"ðŸ“¤ Uploading ({p_idx}/{len(files_to_upload)}): {fname}")
                         
                         last_pct = 0
                         async def progress_cb(current, total):
@@ -1036,23 +924,23 @@ async def background_worker(api_id, api_hash, bot_token, chat_id, urls, auto_shu
                         else:
                             await app_tg.send_document(chat_id=chat_id, document=f_path, caption=caption, progress=progress_cb)
 
-                        add_log(f"✅ Upload completed: {fname}")
+                        add_log(f"âœ… Upload completed: {fname}")
                 else:
-                    add_log("❌ Failed to download file from URL!", True)
+                    add_log("âŒ Failed to download file!", True)
 
             except Exception as ex:
-                add_log(f"❌ Task stopped/failed: {str(ex)}", is_error=True)
+                add_log(f"âŒ Task stopped/failed: {str(ex)}", is_error=True)
             finally:
                 if os.path.exists(download_dir):
                     shutil.rmtree(download_dir)
-                    add_log("🧹 Cleaned temporary task directory.")
+                    add_log("ðŸ§¹ Cleaned local storage.")
 
         await app_tg.stop()
         if not CANCEL_REQUESTED:
-            add_log("🎉 All URLs processed and uploaded successfully!")
+            add_log("ðŸŽ‰ All URLs processed and uploaded successfully!")
 
     except Exception as e:
-        add_log(f"❌ System error: {str(e)}", is_error=True)
+        add_log(f"âŒ System error: {str(e)}", is_error=True)
     finally:
         STATE["is_running"] = False
         STATE["percent"] = 100.0 if not CANCEL_REQUESTED else 0.0
@@ -1061,7 +949,7 @@ async def background_worker(api_id, api_hash, bot_token, chat_id, urls, auto_shu
         await broadcast({"type": "status_change", "is_running": False})
 
         if auto_shutdown and not CANCEL_REQUESTED:
-            add_log("🛑 Auto-shutdown triggered: Workflow stopping in 10s...")
+            add_log("ðŸ›‘ Auto-shutdown triggered: Workflow stopping in 10s...")
             for _ in range(10): await asyncio.sleep(1)
             os._exit(0)
 
