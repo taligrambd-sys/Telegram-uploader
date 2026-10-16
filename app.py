@@ -837,7 +837,7 @@ def _direct_download_once(url, output_dir, loop, referer=None, timeout=60):
     finally:
         session.close()
 
-def _ytdlp_download_once(url, output_dir, loop, use_impersonate):
+def _ytdlp_download_once(url, output_dir, loop, use_impersonate, player_clients=None):
     """Blocking yt-dlp download (runs in a thread). Returns path or None."""
     import yt_dlp
     last_p = [0]
@@ -880,6 +880,8 @@ def _ytdlp_download_once(url, output_dir, loop, use_impersonate):
         ydl_opts['cookiefile'] = USER_COOKIES_FILE
     if USER_PROXY:
         ydl_opts['proxy'] = USER_PROXY
+    if player_clients:
+        ydl_opts['extractor_args'] = {'youtube': {'player_client': list(player_clients)}}
     if use_impersonate:
         try:
             from yt_dlp.networking.impersonate import ImpersonateTarget
@@ -929,20 +931,40 @@ async def _ensure_latest_ytdlp():
 async def _attempt_ytdlp(url, output_dir):
     await _ensure_latest_ytdlp()
     loop = asyncio.get_running_loop()
-    # Bot-protected streaming sites work better WITH browser impersonation;
-    # sites that already work keep the plain attempt first.
-    variants = [True, False] if _is_known_video_page(url) else [False, True]
+    host = (urlparse(url).netloc or "").lower()
+    if "youtube" in host or "youtu.be" in host:
+        # With cookies supplied, yt-dlp's default authenticated client set
+        # includes player variants that currently answer "The page needs to
+        # be reloaded". Walk a ladder of other player clients instead -
+        # several of them need no PO token and no JS runtime.
+        attempts = [
+            (False, ["android_vr"]),
+            (False, ["android"]),
+            (False, ["ios"]),
+            (False, ["web_safari"]),
+            (False, ["mweb"]),
+            (False, ["web_creator"]),
+            (True, ["web"]),
+        ]
+        add_log("YouTube link: trying several player clients until one works...")
+    elif _is_known_video_page(url):
+        # Bot-protected streaming sites work better WITH browser impersonation.
+        attempts = [(True, None), (False, None)]
+    else:
+        # Sites that already work keep the plain attempt first.
+        attempts = [(False, None), (True, None)]
     last_err = None
-    for use_imp in variants:
+    for use_imp, clients in attempts:
         if CANCEL_REQUESTED: return None
+        label = f"client={'+'.join(clients) if clients else 'default'}, impersonate={'on' if use_imp else 'off'}"
         try:
-            res = await asyncio.to_thread(_ytdlp_download_once, url, output_dir, loop, use_imp)
+            res = await asyncio.to_thread(_ytdlp_download_once, url, output_dir, loop, use_imp, clients)
             if res and os.path.exists(res):
                 return res
         except Exception as e:
             last_err = e
             _note_download_error(e, overwrite=True)
-            add_log(f"yt-dlp attempt (impersonate={'on' if use_imp else 'off'}) failed: {str(e)[:220]}")
+            add_log(f"yt-dlp attempt ({label}) failed: {str(e)[:220]}")
     if last_err:
         add_log(f"yt-dlp error: {str(last_err)[:220]}")
     return None
@@ -1018,6 +1040,7 @@ async def _attempt_page_streams(url, output_dir):
                     return res
             except Exception as e:
                 add_log(f"Page MP4 download failed: {str(e)[:200]}")
+        add_log("Page-stream fallback: nothing could be downloaded from the page.")
     except Exception as e:
         _note_download_error(e)
         add_log(f"Page-stream fallback failed: {str(e)[:200]}")
@@ -1286,6 +1309,8 @@ async def background_worker(api_id, api_hash, bot_token, chat_id, urls, auto_shu
             add_log(f"Upload completed: {fname}")
 
     app_tg = None
+    ok_count = 0
+    fail_count = 0
     producer_task = asyncio.create_task(producer())
     try:
         from pyrogram import Client
@@ -1300,6 +1325,7 @@ async def background_worker(api_id, api_hash, bot_token, chat_id, urls, auto_shu
             finished += 1
             STATE["current_url_index"] = item["idx"]
             if item.get("error"):
+                fail_count += 1
                 if item["error"] == "download":
                     add_log("Failed to download file!", True)
                 if item.get("download_dir") and os.path.exists(item["download_dir"]):
@@ -1309,7 +1335,9 @@ async def background_worker(api_id, api_hash, bot_token, chat_id, urls, auto_shu
                 continue
             try:
                 await upload_item(app_tg, item)
+                ok_count += 1
             except Exception as ex:
+                fail_count += 1
                 add_log(f"Upload failed: {str(ex)}", is_error=True)
             finally:
                 if os.path.exists(item["download_dir"]):
@@ -1319,7 +1347,12 @@ async def background_worker(api_id, api_hash, bot_token, chat_id, urls, auto_shu
                 break
 
         if not CANCEL_REQUESTED:
-            add_log("All URLs processed and uploaded successfully!")
+            if fail_count == 0 and ok_count > 0:
+                add_log("All URLs processed and uploaded successfully!")
+            elif ok_count > 0:
+                add_log(f"Finished: {ok_count} uploaded, {fail_count} failed.")
+            else:
+                add_log(f"Finished: nothing was uploaded - all {fail_count} item(s) failed.", True)
     except Exception as e:
         add_log(f"System error: {str(e)}", is_error=True)
     finally:
@@ -1346,7 +1379,7 @@ async def background_worker(api_id, api_hash, bot_token, chat_id, urls, auto_shu
             except Exception: pass
         STATE["is_running"] = False
         STATE["percent"] = 100.0 if not CANCEL_REQUESTED else 0.0
-        STATE["task_label"] = "Cancelled" if CANCEL_REQUESTED else "Completed"
+        STATE["task_label"] = "Cancelled" if CANCEL_REQUESTED else ("Completed with errors" if fail_count and not ok_count else "Completed")
         was_cancelled = CANCEL_REQUESTED
         globals()["CANCEL_REQUESTED"] = False
         await broadcast({"type": "status_change", "is_running": False})
