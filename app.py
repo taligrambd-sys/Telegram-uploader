@@ -837,7 +837,7 @@ def _direct_download_once(url, output_dir, loop, referer=None, timeout=60):
     finally:
         session.close()
 
-def _ytdlp_download_once(url, output_dir, loop, use_impersonate, player_clients=None):
+def _ytdlp_download_once(url, output_dir, loop, use_impersonate, player_clients=None, fmt=None):
     """Blocking yt-dlp download (runs in a thread). Returns path or None."""
     import yt_dlp
     last_p = [0]
@@ -860,7 +860,8 @@ def _ytdlp_download_once(url, output_dir, loop, use_impersonate, player_clients=
     ydl_opts = {
         'outtmpl': os.path.join(output_dir, "%(title).100s.%(ext)s"),
         'progress_hooks': [my_hook],
-        'format': 'best/bestvideo+bestaudio/bestvideo*+bestaudio',
+        'format': fmt or 'best/bestvideo+bestaudio/bestvideo*+bestaudio',
+        'js_runtimes': {'deno': {}, 'node': {}},
         'merge_output_format': 'mp4',
         'nocheckcertificate': True,
         'no_warnings': True,
@@ -880,8 +881,13 @@ def _ytdlp_download_once(url, output_dir, loop, use_impersonate, player_clients=
         ydl_opts['cookiefile'] = USER_COOKIES_FILE
     if USER_PROXY:
         ydl_opts['proxy'] = USER_PROXY
+    _ea = {}
     if player_clients:
-        ydl_opts['extractor_args'] = {'youtube': {'player_client': list(player_clients)}}
+        _ea['youtube'] = {'player_client': list(player_clients)}
+    if POT_SERVER_HOME:
+        _ea['youtubepot-bgutilscript'] = {'server_home': POT_SERVER_HOME}
+    if _ea:
+        ydl_opts['extractor_args'] = _ea
     if use_impersonate:
         try:
             from yt_dlp.networking.impersonate import ImpersonateTarget
@@ -919,46 +925,162 @@ async def _ensure_latest_ytdlp():
         def _upgrade():
             return subprocess.run(
                 [sys.executable, "-m", "pip", "install", "-q", "-U", "yt-dlp-nightly-builds"],
-                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=240)
+                capture_output=True, text=True, timeout=240)
         res = await asyncio.to_thread(_upgrade)
         if res.returncode == 0:
             add_log("yt-dlp updated to nightly.")
         else:
-            add_log("yt-dlp nightly update failed; continuing with the installed version.")
+            tail = " ".join(((res.stderr or "") + " " + (res.stdout or "")).split())[-220:]
+            add_log(f"yt-dlp nightly update failed; continuing with the installed version. pip said: {tail}")
     except Exception as e:
         add_log(f"yt-dlp update skipped: {str(e)[:160]}")
+
+POT_SERVER_HOME = ""
+_YT_RUNTIME_TRIED = False
+
+def _default_run(cmd, cwd=None, timeout=300):
+    return subprocess.run(cmd, capture_output=True, text=True, cwd=cwd, timeout=timeout)
+
+def _yt_runtime_setup_blocking(run=None, download=None):
+    """Best-effort YouTube runtime setup (runs in a thread). Current yt-dlp
+    needs a JS runtime (deno preferred) to unlock YouTube's full format
+    list; without one it warns that formats may be missing, which surfaces
+    as "Requested format is not available". Also installs the EJS
+    challenge scripts and builds the bgutil PO-token provider server when
+    node is available. Returns (log_lines, pot_server_home)."""
+    import urllib.request
+    import zipfile
+    run = run or _default_run
+    download = download or urllib.request.urlretrieve
+    lines = []
+    pot_home = ""
+    if shutil.which("deno"):
+        lines.append("JS runtime: deno already available.")
+    else:
+        try:
+            bin_dir = os.path.join(os.getcwd(), ".deno-bin")
+            os.makedirs(bin_dir, exist_ok=True)
+            zpath = os.path.join(bin_dir, "deno.zip")
+            download("https://github.com/denoland/deno/releases/latest/download/deno-x86_64-unknown-linux-gnu.zip", zpath)
+            with zipfile.ZipFile(zpath) as z:
+                z.extractall(bin_dir)
+            os.chmod(os.path.join(bin_dir, "deno"), 0o755)
+            os.environ["PATH"] = bin_dir + os.pathsep + os.environ.get("PATH", "")
+            lines.append("JS runtime: deno installed for this run.")
+        except Exception as e:
+            lines.append(f"JS runtime: deno install failed ({str(e)[:100]}).")
+    if shutil.which("node"):
+        lines.append("JS runtime: node available (also enabled for yt-dlp).")
+    try:
+        res = run([sys.executable, "-m", "pip", "install", "-q", "-U",
+                   "yt-dlp-ejs", "bgutil-ytdlp-pot-provider"], timeout=300)
+        if res.returncode == 0:
+            lines.append("Installed yt-dlp challenge scripts + PO-token plugin.")
+        else:
+            lines.append("Challenge scripts / PO-token plugin install failed (continuing without).")
+    except Exception as e:
+        lines.append(f"Plugin install skipped: {str(e)[:100]}")
+    try:
+        root = os.path.join(os.path.expanduser("~"), "bgutil-ytdlp-pot-provider")
+        main_js = os.path.join(root, "server", "build", "main.js")
+        if os.path.exists(main_js):
+            pot_home = root
+        elif shutil.which("node") and shutil.which("npm") and shutil.which("git"):
+            if not os.path.isdir(root):
+                run(["git", "clone", "--depth", "1", "--branch", "1.3.1",
+                     "https://github.com/Brainicism/bgutil-ytdlp-pot-provider.git", root], timeout=300)
+            srv = os.path.join(root, "server")
+            if os.path.isdir(srv):
+                run(["npm", "ci", "--no-audit", "--no-fund"], cwd=srv, timeout=600)
+                run(["npx", "tsc"], cwd=srv, timeout=600)
+            if os.path.exists(main_js):
+                pot_home = root
+                lines.append("PO-token provider: server built and ready.")
+            else:
+                lines.append("PO-token provider: server build did not complete (continuing without it).")
+    except Exception as e:
+        lines.append(f"PO-token setup skipped: {str(e)[:100]}")
+    return lines, pot_home
+
+async def _ensure_youtube_runtime():
+    global _YT_RUNTIME_TRIED, POT_SERVER_HOME
+    if _YT_RUNTIME_TRIED:
+        return
+    _YT_RUNTIME_TRIED = True
+    try:
+        add_log("Setting up YouTube runtime (JS runtime + PO-token provider)...")
+        lines, pot_home = await asyncio.to_thread(_yt_runtime_setup_blocking)
+        for ln in lines:
+            add_log(ln)
+        if pot_home:
+            POT_SERVER_HOME = pot_home
+        try:
+            import yt_dlp.version as _v
+            add_log(f"yt-dlp version: {_v.__version__}")
+        except Exception:
+            pass
+    except Exception as e:
+        add_log(f"YouTube runtime setup skipped: {str(e)[:140]}")
+
+def _probe_youtube_formats_blocking(url, clients):
+    """Info-only probe used after a failed YouTube download: reports how
+    many formats YouTube actually returned for one player client."""
+    import yt_dlp
+    _ea = {'youtube': {'player_client': list(clients)}}
+    if POT_SERVER_HOME:
+        _ea['youtubepot-bgutilscript'] = {'server_home': POT_SERVER_HOME}
+    opts = {'quiet': True, 'no_warnings': True, 'skip_download': True,
+            'extractor_args': _ea, 'js_runtimes': {'deno': {}, 'node': {}}}
+    if USER_COOKIES_FILE and os.path.exists(USER_COOKIES_FILE):
+        opts['cookiefile'] = USER_COOKIES_FILE
+    if USER_PROXY:
+        opts['proxy'] = USER_PROXY
+    with yt_dlp.YoutubeDL(opts) as ydl:
+        info = ydl.extract_info(url, download=False)
+    fmts = (info or {}).get('formats') or []
+    def has(f, k):
+        return f.get(k) not in (None, 'none')
+    va = sum(1 for f in fmts if has(f, 'vcodec') and has(f, 'acodec'))
+    vo = sum(1 for f in fmts if has(f, 'vcodec') and not has(f, 'acodec'))
+    ao = sum(1 for f in fmts if has(f, 'acodec') and not has(f, 'vcodec'))
+    sample = ", ".join(f"{f.get('format_id')}/{f.get('ext')}/{f.get('height') or '?'}p" for f in fmts[:6])
+    return f"client={'+'.join(clients)}: formats={len(fmts)} (video+audio={va}, video-only={vo}, audio-only={ao}) sample: {sample}"
 
 async def _attempt_ytdlp(url, output_dir):
     await _ensure_latest_ytdlp()
     loop = asyncio.get_running_loop()
     host = (urlparse(url).netloc or "").lower()
-    if "youtube" in host or "youtu.be" in host:
+    is_youtube = "youtube" in host or "youtu.be" in host
+    if is_youtube:
+        await _ensure_youtube_runtime()
         # With cookies supplied, yt-dlp's default authenticated client set
         # includes player variants that currently answer "The page needs to
-        # be reloaded". Walk a ladder of other player clients instead -
-        # several of them need no PO token and no JS runtime.
+        # be reloaded", so walk a ladder of other player clients. The
+        # format selector ends with a catch-all so any returned format at
+        # all can still be downloaded.
+        yt_fmt = "bestvideo*+bestaudio/best/best*"
         attempts = [
-            (False, ["android_vr"]),
-            (False, ["android"]),
-            (False, ["ios"]),
-            (False, ["web_safari"]),
-            (False, ["mweb"]),
-            (False, ["web_creator"]),
-            (True, ["web"]),
+            (False, ["android_vr"], yt_fmt),
+            (False, ["android"], yt_fmt),
+            (False, ["ios"], yt_fmt),
+            (False, ["web_safari"], yt_fmt),
+            (False, ["mweb"], yt_fmt),
+            (False, ["web_creator"], yt_fmt),
+            (True, ["web"], yt_fmt),
         ]
         add_log("YouTube link: trying several player clients until one works...")
     elif _is_known_video_page(url):
         # Bot-protected streaming sites work better WITH browser impersonation.
-        attempts = [(True, None), (False, None)]
+        attempts = [(True, None, None), (False, None, None)]
     else:
         # Sites that already work keep the plain attempt first.
-        attempts = [(False, None), (True, None)]
+        attempts = [(False, None, None), (True, None, None)]
     last_err = None
-    for use_imp, clients in attempts:
+    for use_imp, clients, fmt in attempts:
         if CANCEL_REQUESTED: return None
         label = f"client={'+'.join(clients) if clients else 'default'}, impersonate={'on' if use_imp else 'off'}"
         try:
-            res = await asyncio.to_thread(_ytdlp_download_once, url, output_dir, loop, use_imp, clients)
+            res = await asyncio.to_thread(_ytdlp_download_once, url, output_dir, loop, use_imp, clients, fmt)
             if res and os.path.exists(res):
                 return res
         except Exception as e:
@@ -967,6 +1089,15 @@ async def _attempt_ytdlp(url, output_dir):
             add_log(f"yt-dlp attempt ({label}) failed: {str(e)[:220]}")
     if last_err:
         add_log(f"yt-dlp error: {str(last_err)[:220]}")
+        if is_youtube:
+            # Show what YouTube actually returned, so the next fix targets
+            # facts instead of guesses.
+            for probe_clients in (["android_vr"], ["web_safari"]):
+                try:
+                    summary = await asyncio.to_thread(_probe_youtube_formats_blocking, url, probe_clients)
+                    add_log(f"Format probe: {summary}")
+                except Exception as pe:
+                    add_log(f"Format probe (client={'+'.join(probe_clients)}) failed: {str(pe)[:200]}")
     return None
 
 async def _attempt_page_streams(url, output_dir):
