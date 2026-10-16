@@ -134,7 +134,7 @@ HTML_UI = """
         <!-- Dashboard Section -->
         <div id="dashboard_section" class="hidden">
             <div class="top-bar">
-                <h2>âš¡ Universal Cloud Uploader</h2>
+                <h2>⚡ Universal Cloud Uploader</h2>
                 <button class="btn-logout" onclick="logout()">Logout</button>
             </div>
             
@@ -152,9 +152,9 @@ HTML_UI = """
                 <div class="col form-group">
                     <label>Upload Mode / Action</label>
                     <select id="upload_mode" onchange="toggleFormatOptions()">
-                        <option value="original">ðŸ“¦ Original File (No Conversion / Fast)</option>
-                        <option value="video">ðŸŽ¥ Convert Video (Resolution Scaling)</option>
-                        <option value="audio">ðŸŽµ Convert Audio (Extract to MP3)</option>
+                        <option value="original">📦 Original File (No Conversion / Fast)</option>
+                        <option value="video">🎥 Convert Video (Resolution Scaling)</option>
+                        <option value="audio">🎵 Convert Audio (Extract to MP3)</option>
                     </select>
                 </div>
                 <div class="col form-group hidden" id="video_quality_group">
@@ -186,12 +186,12 @@ HTML_UI = """
 
             <div class="checkbox-container">
                 <input type="checkbox" id="auto_shutdown">
-                <label for="auto_shutdown">ðŸ›‘ Auto-shutdown workflow when all uploads are finished</label>
+                <label for="auto_shutdown">🛑 Auto-shutdown workflow when all uploads are finished</label>
             </div>
 
             <div class="btn-row">
-                <button id="startBtn" onclick="startProcess()" style="flex: 1;">ðŸš€ Start Processing & Upload</button>
-                <button id="cancelBtn" class="btn-cancel" onclick="cancelCurrentTask()" disabled>ðŸ›‘ Cancel Task</button>
+                <button id="startBtn" onclick="startProcess()" style="flex: 1;">🚀 Start Processing & Upload</button>
+                <button id="cancelBtn" class="btn-cancel" onclick="cancelCurrentTask()" disabled>🛑 Cancel Task</button>
             </div>
 
             <!-- Progress Box -->
@@ -212,7 +212,7 @@ HTML_UI = """
 
             <!-- Footer Kill Switch -->
             <div class="footer-kill">
-                <button class="btn-kill" onclick="killWorkflow()">âš¡ Kill Entire GitHub Actions Workflow</button>
+                <button class="btn-kill" onclick="killWorkflow()">⚡ Kill Entire GitHub Actions Workflow</button>
             </div>
         </div>
     </div>
@@ -428,7 +428,7 @@ async def login(request: Request):
 async def cancel_task():
     global CANCEL_REQUESTED, CURRENT_SUBPROCESS
     CANCEL_REQUESTED = True
-    add_log("ðŸ›‘ Task cancellation requested by user!", True)
+    add_log("🛑 Task cancellation requested by user!", True)
     if CURRENT_SUBPROCESS:
         try: CURRENT_SUBPROCESS.kill()
         except Exception: pass
@@ -436,7 +436,7 @@ async def cancel_task():
 
 @app.post("/api/kill")
 async def kill_workflow():
-    add_log("ðŸ›‘ Entire workflow terminated by user!", True)
+    add_log("🛑 Entire workflow terminated by user!", True)
     async def shutdown_task():
         await asyncio.sleep(1)
         os._exit(0)
@@ -562,7 +562,7 @@ async def run_ffmpeg_with_live_progress_async(cmd, total_duration, label):
     return process.returncode == 0 and not CANCEL_REQUESTED
 
 async def convert_to_mp3(file_path, audio_quality="320k"):
-    add_log(f"ðŸŽµ Encoding to MP3 Audio ({audio_quality})...")
+    add_log(f"🎵 Encoding to MP3 Audio ({audio_quality})...")
     total_dur = get_media_duration(file_path)
     base_dir = os.path.dirname(file_path)
     base_name = os.path.splitext(os.path.basename(file_path))[0]
@@ -578,7 +578,7 @@ async def convert_to_mp3(file_path, audio_quality="320k"):
         if file_path != out_mp3 and os.path.exists(file_path):
             try: os.remove(file_path)
             except: pass
-        add_log("âœ… Audio conversion completed!")
+        add_log("✅ Audio conversion completed!")
         return out_mp3
     return file_path
 
@@ -600,7 +600,7 @@ async def convert_video_resolution(file_path, target_height):
     target_h = int(target_height)
     dur, w, h, thumb = get_video_metadata(file_path)
     
-    add_log(f"ðŸŽ¬ Transcoding video to {target_h}p (8-bit Universal YUV420P)...")
+    add_log(f"🎬 Transcoding video to {target_h}p (8-bit Universal YUV420P)...")
     total_dur = dur if dur > 0 else get_media_duration(file_path)
     base_dir = os.path.dirname(file_path)
     base_name = os.path.splitext(os.path.basename(file_path))[0]
@@ -623,7 +623,7 @@ async def convert_video_resolution(file_path, target_height):
         if os.path.exists(file_path) and file_path != out_res:
             try: os.remove(file_path)
             except: pass
-        add_log(f"âœ… Video successfully transcoded to {target_h}p!")
+        add_log(f"✅ Video successfully transcoded to {target_h}p!")
         return out_res
     return file_path
 
@@ -652,25 +652,25 @@ async def download_file_with_progress(url, output_dir="downloads"):
     }
 
     if "mega.nz" in url or "mega.co.nz" in url:
-        add_log("â˜ï¸ Mega.nz link detected...")
+        add_log("☁️ Mega.nz link detected...")
         try:
             from mega import Mega
             mega = Mega()
             m = mega.login()
             return await asyncio.to_thread(m.download_url, url, dest_path=output_dir)
-        except Exception as e: add_log(f"âŒ Mega download failed: {e}", True)
+        except Exception as e: add_log(f"❌ Mega download failed: {e}", True)
 
     if "drive.google.com" in url:
-        add_log("â˜ï¸ Google Drive link detected...")
+        add_log("☁️ Google Drive link detected...")
         try:
             import gdown
             output_file = os.path.join(output_dir, "gdrive_file")
             res = await asyncio.to_thread(gdown.download, url, output_file, quiet=False, fuzzy=True)
             if res and os.path.exists(res): return res
-        except Exception as e: add_log(f"âŒ GDrive download failed: {e}", True)
+        except Exception as e: add_log(f"❌ GDrive download failed: {e}", True)
 
     if any(k in url for k in ["terabox", "1024tera", "freeterabox", "teraboxapp"]):
-        add_log("â˜ï¸ Terabox bypass processing...")
+        add_log("☁️ Terabox bypass processing...")
         try:
             terabox_api = f"https://terabox-dl.qt-me.workers.dev/api?url={url}"
             res = cffi_requests.get(terabox_api, timeout=20).json()
@@ -679,7 +679,7 @@ async def download_file_with_progress(url, output_dir="downloads"):
         except Exception: pass
 
     try:
-        add_log("ðŸ”— Attempting direct stream download...")
+        add_log("🔗 Attempting direct stream download...")
         def req_download():
             session = cffi_requests.Session(impersonate="chrome124")
             try:
@@ -718,7 +718,7 @@ async def download_file_with_progress(url, output_dir="downloads"):
         res = await asyncio.to_thread(req_download)
         if res and os.path.exists(res): return res
     except Exception:
-        add_log("â„¹ï¸ Switching to yt-dlp extractor...")
+        add_log("ℹ️ Switching to yt-dlp extractor...")
 
     try:
         import yt_dlp
@@ -761,7 +761,7 @@ async def download_file_with_progress(url, output_dir="downloads"):
         res = await asyncio.to_thread(run_ytdlp)
         if res and os.path.exists(res): return res
     except Exception as e:
-        add_log(f"âš ï¸ yt-dlp error: {e}")
+        add_log(f"⚠️ yt-dlp error: {e}")
 
     try:
         def req_download_fallback():
@@ -798,7 +798,7 @@ async def download_file_with_progress(url, output_dir="downloads"):
         loop = asyncio.get_running_loop()
         return await asyncio.to_thread(req_download_fallback)
     except Exception as e:
-        add_log(f"âŒ Download failed: {e}", True)
+        add_log(f"❌ Download failed: {e}", True)
         return None
 
 def process_large_file(file_path, max_size_bytes=2000*1024*1024):
@@ -809,7 +809,7 @@ def process_large_file(file_path, max_size_bytes=2000*1024*1024):
     file_name = os.path.splitext(os.path.basename(file_path))[0]
     
     if ext in ['.mp4', '.mkv', '.avi', '.mov', '.webm', '.flac']:
-        add_log("âœ‚ï¸ File > 2GB. Splitting into streamable parts...")
+        add_log("✂️ File > 2GB. Splitting into streamable parts...")
         cmd_dur = ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", file_path]
         res = subprocess.run(cmd_dur, stdout=subprocess.PIPE, text=True)
         try: total_duration = float(res.stdout.strip())
@@ -829,7 +829,7 @@ def process_large_file(file_path, max_size_bytes=2000*1024*1024):
             if os.path.exists(part_filename): output_files.append(part_filename)
         return output_files, "STREAMABLE_MEDIA"
     else:
-        add_log("ðŸ“¦ File > 2GB. Splitting into 7z archive parts...")
+        add_log("📦 File > 2GB. Splitting into 7z archive parts...")
         zip_output = os.path.join(base_dir, f"{file_name}.7z")
         subprocess.run(["7z", "a", "-v2g", zip_output, file_path], stdout=subprocess.DEVNULL)
         part_files = sorted(glob.glob(os.path.join(base_dir, f"{file_name}.7z.*")))
@@ -851,16 +851,16 @@ async def background_worker(api_id, api_hash, bot_token, chat_id, urls, auto_shu
         
         for idx, url in enumerate(urls, 1):
             if CANCEL_REQUESTED:
-                add_log("ðŸ›‘ Process cancelled by user!", True)
+                add_log("🛑 Process cancelled by user!", True)
                 break
 
             STATE["current_url_index"] = idx
             add_log(f"\n==========================================")
-            add_log(f"ðŸ”„ Processing ({idx}/{len(urls)}): {url}")
+            add_log(f"🔄 Processing ({idx}/{len(urls)}): {url}")
             add_log(f"==========================================")
             
             if idx > 1:
-                add_log("â³ Cooldown delay (3s)...")
+                add_log("⏳ Cooldown delay (3s)...")
                 await asyncio.sleep(3)
 
             download_dir = f"temp_task_{idx}"
@@ -880,7 +880,7 @@ async def background_worker(api_id, api_hash, bot_token, chat_id, urls, auto_shu
                     if CANCEL_REQUESTED: break
 
                     raw_size_mb = os.path.getsize(raw_file) / (1024 * 1024)
-                    add_log(f"ðŸ“¦ File Ready: {os.path.basename(raw_file)} ({raw_size_mb:.2f} MB)")
+                    add_log(f"📦 File Ready: {os.path.basename(raw_file)} ({raw_size_mb:.2f} MB)")
                     
                     modify_file_metadata(raw_file)
                     files_to_upload, mode = process_large_file(raw_file)
@@ -890,7 +890,7 @@ async def background_worker(api_id, api_hash, bot_token, chat_id, urls, auto_shu
 
                         p_size_mb = os.path.getsize(f_path) / (1024 * 1024)
                         fname = os.path.basename(f_path)
-                        add_log(f"ðŸ“¤ Uploading ({p_idx}/{len(files_to_upload)}): {fname}")
+                        add_log(f"📤 Uploading ({p_idx}/{len(files_to_upload)}): {fname}")
                         
                         last_pct = 0
                         async def progress_cb(current, total):
@@ -924,23 +924,23 @@ async def background_worker(api_id, api_hash, bot_token, chat_id, urls, auto_shu
                         else:
                             await app_tg.send_document(chat_id=chat_id, document=f_path, caption=caption, progress=progress_cb)
 
-                        add_log(f"âœ… Upload completed: {fname}")
+                        add_log(f"✅ Upload completed: {fname}")
                 else:
-                    add_log("âŒ Failed to download file!", True)
+                    add_log("❌ Failed to download file!", True)
 
             except Exception as ex:
-                add_log(f"âŒ Task stopped/failed: {str(ex)}", is_error=True)
+                add_log(f"❌ Task stopped/failed: {str(ex)}", is_error=True)
             finally:
                 if os.path.exists(download_dir):
                     shutil.rmtree(download_dir)
-                    add_log("ðŸ§¹ Cleaned local storage.")
+                    add_log("🧹 Cleaned local storage.")
 
         await app_tg.stop()
         if not CANCEL_REQUESTED:
-            add_log("ðŸŽ‰ All URLs processed and uploaded successfully!")
+            add_log("🎉 All URLs processed and uploaded successfully!")
 
     except Exception as e:
-        add_log(f"âŒ System error: {str(e)}", is_error=True)
+        add_log(f"❌ System error: {str(e)}", is_error=True)
     finally:
         STATE["is_running"] = False
         STATE["percent"] = 100.0 if not CANCEL_REQUESTED else 0.0
@@ -949,7 +949,7 @@ async def background_worker(api_id, api_hash, bot_token, chat_id, urls, auto_shu
         await broadcast({"type": "status_change", "is_running": False})
 
         if auto_shutdown and not CANCEL_REQUESTED:
-            add_log("ðŸ›‘ Auto-shutdown triggered: Workflow stopping in 10s...")
+            add_log("🛑 Auto-shutdown triggered: Workflow stopping in 10s...")
             for _ in range(10): await asyncio.sleep(1)
             os._exit(0)
 
