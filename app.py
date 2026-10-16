@@ -39,7 +39,7 @@ STATE = {
     "is_running": False,
     "current_url_index": 0,
     "total_urls": 0,
-    "task_label": "Status: Idle",
+    "task_label": "Overall: Idle",
     "percent": 0.0,
     "stages": {
         "download": {"percent": 0.0, "label": "Download/Convert: Idle"},
@@ -94,15 +94,19 @@ async def broadcast(data):
 
 
 async def set_progress(stage, percent, label):
+    # Stage bars only. The top bar is a true overall progress and is driven
+    # exclusively by set_overall_progress(); mirroring the latest stage
+    # there made the top bar a duplicate of the download/upload bar.
     STATE["stages"][stage] = {"percent": percent, "label": label}
+    await broadcast({"type": "progress", "stage": stage, "percent": percent, "label": label})
+
+async def set_overall_progress(percent, label):
     STATE["percent"] = percent
     STATE["task_label"] = label
-    await broadcast({"type": "progress", "stage": stage, "percent": percent, "label": label})
+    await broadcast({"type": "progress", "stage": "overall", "percent": percent, "label": label})
 
 def update_stage_threadsafe(stage, percent, label, loop):
     STATE["stages"][stage] = {"percent": percent, "label": label}
-    STATE["percent"] = percent
-    STATE["task_label"] = label
     try:
         asyncio.run_coroutine_threadsafe(
             broadcast({"type": "progress", "stage": stage, "percent": percent, "label": label}), loop)
@@ -275,7 +279,7 @@ HTML_UI = """
             <!-- Progress Box -->
             <div class="status-box">
                 <div class="progress-title">
-                    <span id="task_label">Status: Idle</span>
+                    <span id="task_label">Overall: Idle</span>
                     <span id="percent_text">0%</span>
                 </div>
                 <div class="progress-bar-bg">
@@ -386,7 +390,9 @@ HTML_UI = """
 
         function setStageBar(stage, percent, label) {
             const pre = stage === 'upload' ? 'up' : 'dl';
-            document.getElementById(pre + '_label').textContent = label;
+            const head = stage === 'upload' ? '⬆️ Upload — ' : '⬇️ Download/Convert — ';
+            const clean = String(label).replace(/^(Download\/Convert:|Upload:)\s*/, '');
+            document.getElementById(pre + '_label').textContent = head + clean;
             document.getElementById(pre + '_percent').textContent = percent.toFixed(1) + '%';
             document.getElementById(pre + '_bar').style.width = percent + '%';
         }
@@ -425,10 +431,13 @@ HTML_UI = """
                     logBox.appendChild(div);
                     logBox.scrollTop = logBox.scrollHeight;
                 } else if(d.type === 'progress') {
-                    document.getElementById('task_label').textContent = d.label;
-                    document.getElementById('percent_text').textContent = d.percent.toFixed(1) + '%';
-                    document.getElementById('progress_bar').style.width = d.percent + '%';
-                    if (d.stage) setStageBar(d.stage, d.percent, d.label);
+                    if (d.stage === 'overall') {
+                        document.getElementById('task_label').textContent = d.label;
+                        document.getElementById('percent_text').textContent = d.percent.toFixed(1) + '%';
+                        document.getElementById('progress_bar').style.width = d.percent + '%';
+                    } else if (d.stage) {
+                        setStageBar(d.stage, d.percent, d.label);
+                    }
                 } else if(d.type === 'status_change') {
                     document.getElementById('startBtn').disabled = d.is_running;
                     document.getElementById('cancelBtn').disabled = !d.is_running;
@@ -1330,7 +1339,7 @@ async def background_worker(api_id, api_hash, bot_token, chat_id, urls, auto_shu
     STATE["is_running"] = True
     STATE["total_urls"] = len(urls)
     STATE["percent"] = 0.0
-    STATE["task_label"] = "Status: Running (pipeline)"
+    STATE["task_label"] = f"Overall: 0/{len(urls)} completed"
     STATE["stages"] = {
         "download": {"percent": 0.0, "label": "Download/Convert: Idle"},
         "upload": {"percent": 0.0, "label": "Upload: Idle"},
@@ -1355,6 +1364,17 @@ async def background_worker(api_id, api_hash, bot_token, chat_id, urls, auto_shu
         add_log("Proxy enabled for downloads in this run.")
 
     prepared_queue = asyncio.Queue(maxsize=2)
+
+    # Overall progress: each item scores 0.5 once prepared (downloaded +
+    # converted) and 1.0 once its upload finished or it failed, so the top
+    # bar reflects the whole run instead of mirroring one stage.
+    item_scores = {}
+
+    async def bump_overall(idx, score):
+        item_scores[idx] = max(item_scores.get(idx, 0.0), score)
+        pct = round(sum(item_scores.values()) / len(urls) * 100, 1) if urls else 100.0
+        done = sum(1 for v in item_scores.values() if v >= 1.0)
+        await set_overall_progress(pct, f"Overall: {done}/{len(urls)} completed")
 
     async def put_prepared(item):
         """Queue a prepared item; bail out (and clean it) if cancelled."""
@@ -1395,7 +1415,10 @@ async def background_worker(api_id, api_hash, bot_token, chat_id, urls, auto_shu
 
             await asyncio.to_thread(modify_file_metadata, raw_file)
             files_to_upload, mode = await asyncio.to_thread(process_large_file, raw_file)
-            await set_progress("download", 100.0, f"Prepared ({idx}/{len(urls)}): {os.path.basename(raw_file)}")
+            _ready_name = os.path.basename(raw_file)
+            if len(_ready_name) > 48:
+                _ready_name = _ready_name[:48] + "..."
+            await set_progress("download", 100.0, f"Ready ({idx}/{len(urls)}): {_ready_name}")
             return {
                 "idx": idx, "url": url, "error": None,
                 "download_dir": download_dir,
@@ -1416,6 +1439,8 @@ async def background_worker(api_id, api_hash, bot_token, chat_id, urls, auto_shu
                 if CANCEL_REQUESTED:
                     break
                 item = await prepare_item(idx, url)
+                if not item.get("error"):
+                    await bump_overall(idx, 0.5)
                 if not await put_prepared(item):
                     break
         finally:
@@ -1480,6 +1505,7 @@ async def background_worker(api_id, api_hash, bot_token, chat_id, urls, auto_shu
             STATE["current_url_index"] = item["idx"]
             if item.get("error"):
                 fail_count += 1
+                await bump_overall(item["idx"], 1.0)
                 if item["error"] == "download":
                     add_log("Failed to download file!", True)
                 if item.get("download_dir") and os.path.exists(item["download_dir"]):
@@ -1494,6 +1520,7 @@ async def background_worker(api_id, api_hash, bot_token, chat_id, urls, auto_shu
                 fail_count += 1
                 add_log(f"Upload failed: {str(ex)}", is_error=True)
             finally:
+                await bump_overall(item["idx"], 1.0)
                 if os.path.exists(item["download_dir"]):
                     shutil.rmtree(item["download_dir"], ignore_errors=True)
                     add_log("Cleaned local storage.")
