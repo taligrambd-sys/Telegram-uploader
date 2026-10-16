@@ -8,6 +8,7 @@ import re
 import asyncio
 import sqlite3
 import hashlib
+from pathlib import Path
 from urllib.parse import unquote, urlparse, parse_qs
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException, Request
 from fastapi.responses import HTMLResponse
@@ -49,6 +50,40 @@ STATE = {
 active_sockets = set()
 CANCEL_REQUESTED = False
 CURRENT_SUBPROCESS = None
+LAST_DOWNLOAD_ERROR = ""
+USER_COOKIES_FILE = ""
+USER_PROXY = ""
+
+def _note_download_error(err, overwrite=False):
+    global LAST_DOWNLOAD_ERROR
+    try:
+        s = str(err).strip()
+    except Exception:
+        s = ""
+    if s and (overwrite or not LAST_DOWNLOAD_ERROR):
+        LAST_DOWNLOAD_ERROR = s
+
+def _cookie_header_for(url):
+    """Build a Cookie header from the session cookies.txt for this host."""
+    if not USER_COOKIES_FILE or not os.path.exists(USER_COOKIES_FILE):
+        return ""
+    host = urlparse(url).netloc.lower().split(":")[0]
+    pairs = []
+    try:
+        for line in Path(USER_COOKIES_FILE).read_text(encoding="utf-8", errors="ignore").splitlines():
+            if line.startswith("#HttpOnly_"):
+                line = line[len("#HttpOnly_"):]
+            elif not line or line.startswith("#"):
+                continue
+            parts = line.split("\t")
+            if len(parts) < 7:
+                continue
+            domain = parts[0].lower().lstrip(".")
+            if host == domain or host.endswith("." + domain):
+                pairs.append(f"{parts[5]}={parts[6]}")
+    except Exception:
+        return ""
+    return "; ".join(pairs)
 
 async def broadcast(data):
     for ws in list(active_sockets):
@@ -211,6 +246,15 @@ HTML_UI = """
                     <textarea id="file_urls" rows="4" placeholder="https://example.com/movie.mp4&#10;https://drive.google.com/file/d/...&#10;https://streamingsite.com/video.mkv"></textarea>
                     <button type="button" class="clear-urls-btn" title="Clear all links" onclick="clearUrls()">&#10005;</button>
                 </div>
+            </div>
+
+            <div class="form-group">
+                <label>Proxy URL (optional — only if a site blocks the server IP)</label>
+                <input type="text" id="proxy_url" placeholder="http://user:pass@host:port (leave empty for none)">
+            </div>
+            <div class="form-group">
+                <label>Cookies.txt content (optional — for sites that need sign-in or age confirmation in a browser first)</label>
+                <textarea id="cookies_text" rows="3" placeholder="Paste Netscape-format cookies.txt content here. It is used only for this run and is never saved."></textarea>
             </div>
 
             <div class="checkbox-container">
@@ -394,6 +438,8 @@ HTML_UI = """
             const bot_token = document.getElementById('bot_token').value.trim();
             const chat_id = document.getElementById('chat_id').value.trim();
             const file_urls = document.getElementById('file_urls').value.trim();
+            const proxy_url = document.getElementById('proxy_url').value.trim();
+            const cookies_text = document.getElementById('cookies_text').value.trim();
             const auto_shutdown = document.getElementById('auto_shutdown').checked;
             const upload_mode = document.getElementById('upload_mode').value;
             const video_quality = document.getElementById('video_quality').value;
@@ -406,7 +452,7 @@ HTML_UI = """
 
             const payload = {
                 api_id, api_hash, bot_token, chat_id, file_urls, auto_shutdown,
-                upload_mode, video_quality, audio_quality
+                upload_mode, video_quality, audio_quality, proxy_url, cookies_text
             };
             fetch('/api/start', {
                 method: 'POST', headers: {'Content-Type': 'application/json'},
@@ -752,7 +798,16 @@ def _direct_download_once(url, output_dir, loop, referer=None, timeout=60):
         'Accept-Language': 'en-US,en;q=0.9',
         'Referer': referer or f"https://{domain}/",
     }
-    session = cffi_requests.Session(impersonate="chrome124")
+    _ck = _cookie_header_for(url)
+    if _ck:
+        headers['Cookie'] = _ck
+    if USER_PROXY:
+        try:
+            session = cffi_requests.Session(impersonate="chrome124", proxies={"http": USER_PROXY, "https": USER_PROXY})
+        except Exception:
+            session = cffi_requests.Session(impersonate="chrome124")
+    else:
+        session = cffi_requests.Session(impersonate="chrome124")
     try:
         r = session.get(url, headers=headers, stream=True, allow_redirects=True, timeout=timeout)
         r.raise_for_status()
@@ -821,6 +876,10 @@ def _ytdlp_download_once(url, output_dir, loop, use_impersonate):
             'Referer': _page_origin(url) + "/",
         },
     }
+    if USER_COOKIES_FILE and os.path.exists(USER_COOKIES_FILE):
+        ydl_opts['cookiefile'] = USER_COOKIES_FILE
+    if USER_PROXY:
+        ydl_opts['proxy'] = USER_PROXY
     if use_impersonate:
         try:
             from yt_dlp.networking.impersonate import ImpersonateTarget
@@ -871,7 +930,7 @@ async def _attempt_ytdlp(url, output_dir):
     await _ensure_latest_ytdlp()
     loop = asyncio.get_running_loop()
     # Bot-protected streaming sites work better WITH browser impersonation;
-    # sites that already work (e.g. XNXX) keep the plain attempt first.
+    # sites that already work keep the plain attempt first.
     variants = [True, False] if _is_known_video_page(url) else [False, True]
     last_err = None
     for use_imp in variants:
@@ -882,6 +941,7 @@ async def _attempt_ytdlp(url, output_dir):
                 return res
         except Exception as e:
             last_err = e
+            _note_download_error(e, overwrite=True)
             add_log(f"yt-dlp attempt (impersonate={'on' if use_imp else 'off'}) failed: {str(e)[:220]}")
     if last_err:
         add_log(f"yt-dlp error: {str(last_err)[:220]}")
@@ -901,9 +961,19 @@ async def _attempt_page_streams(url, output_dir):
         }
 
         def fetch_page():
-            s = cffi_requests.Session(impersonate="chrome124")
+            _h = dict(headers)
+            _ck = _cookie_header_for(url)
+            if _ck:
+                _h['Cookie'] = _ck
+            if USER_PROXY:
+                try:
+                    s = cffi_requests.Session(impersonate="chrome124", proxies={"http": USER_PROXY, "https": USER_PROXY})
+                except Exception:
+                    s = cffi_requests.Session(impersonate="chrome124")
+            else:
+                s = cffi_requests.Session(impersonate="chrome124")
             try:
-                r = s.get(url, headers=headers, allow_redirects=True, timeout=30)
+                r = s.get(url, headers=_h, allow_redirects=True, timeout=30)
                 r.raise_for_status()
                 return r.text
             finally:
@@ -949,12 +1019,14 @@ async def _attempt_page_streams(url, output_dir):
             except Exception as e:
                 add_log(f"Page MP4 download failed: {str(e)[:200]}")
     except Exception as e:
+        _note_download_error(e)
         add_log(f"Page-stream fallback failed: {str(e)[:200]}")
     return None
 
 
 async def download_file_with_progress(url, output_dir="downloads"):
-    global CANCEL_REQUESTED
+    global CANCEL_REQUESTED, LAST_DOWNLOAD_ERROR
+    LAST_DOWNLOAD_ERROR = ""
     os.makedirs(output_dir, exist_ok=True)
     domain = urlparse(url).netloc
     
@@ -998,8 +1070,8 @@ async def download_file_with_progress(url, output_dir="downloads"):
             add_log("Attempting direct stream download...")
             res = await asyncio.to_thread(_direct_download_once, url, output_dir, loop, None, 60)
             if res and os.path.exists(res): return res
-        except Exception:
-            pass
+        except Exception as e:
+            _note_download_error(e)
         return None
 
     if _is_known_video_page(url):
@@ -1029,7 +1101,11 @@ async def download_file_with_progress(url, output_dir="downloads"):
         res = await attempt_direct()
         if res: return res
 
-    add_log("Download failed: no method could fetch this link. For Pornhub/xHamster this usually means the site blocked the runner IP, an age/region gate, or a broken upstream extractor.", True)
+    _detail = LAST_DOWNLOAD_ERROR.strip()
+    _msg = f"Download failed for this link ({_url_host(url)})"
+    if _detail:
+        _msg += f": {_detail[:300]}"
+    add_log(_msg, True)
     return None
 
 def process_large_file(file_path, max_size_bytes=2000*1024*1024):
@@ -1068,7 +1144,7 @@ def process_large_file(file_path, max_size_bytes=2000*1024*1024):
 
 # ----------------- Background Worker -----------------
 
-async def background_worker(api_id, api_hash, bot_token, chat_id, urls, auto_shutdown, upload_mode, video_quality, audio_quality):
+async def background_worker(api_id, api_hash, bot_token, chat_id, urls, auto_shutdown, upload_mode, video_quality, audio_quality, cookies_text="", proxy_url=""):
     """Pipeline worker: a producer task downloads + converts the next files in
     the background while the main task uploads the finished ones to Telegram,
     so the three stages overlap instead of running strictly one-by-one."""
@@ -1083,6 +1159,23 @@ async def background_worker(api_id, api_hash, bot_token, chat_id, urls, auto_shu
         "upload": {"percent": 0.0, "label": "Upload: Idle"},
     }
     await broadcast({"type": "status_change", "is_running": True})
+
+    # Per-session options for sites that need sign-in cookies or block the
+    # runner IP. Values are never logged and the cookies file is deleted
+    # when the run ends.
+    global USER_COOKIES_FILE, USER_PROXY
+    USER_COOKIES_FILE = ""
+    USER_PROXY = proxy_url.strip() if proxy_url else ""
+    if cookies_text and cookies_text.strip():
+        try:
+            _ck_path = os.path.abspath("session_cookies.txt")
+            Path(_ck_path).write_text(cookies_text.strip() + "\n", encoding="utf-8")
+            USER_COOKIES_FILE = _ck_path
+            add_log("Session cookies loaded (used only for this run).")
+        except Exception:
+            USER_COOKIES_FILE = ""
+    if USER_PROXY:
+        add_log("Proxy enabled for downloads in this run.")
 
     prepared_queue = asyncio.Queue(maxsize=2)
 
@@ -1243,6 +1336,11 @@ async def background_worker(api_id, api_hash, bot_token, chat_id, urls, auto_shu
                 break
             if leftover and leftover.get("download_dir") and os.path.exists(leftover["download_dir"]):
                 shutil.rmtree(leftover["download_dir"], ignore_errors=True)
+        if USER_COOKIES_FILE and os.path.exists(USER_COOKIES_FILE):
+            try: os.remove(USER_COOKIES_FILE)
+            except Exception: pass
+        globals()["USER_COOKIES_FILE"] = ""
+        globals()["USER_PROXY"] = ""
         if app_tg is not None:
             try: await app_tg.stop()
             except Exception: pass
@@ -1280,7 +1378,9 @@ async def start_task(request: Request):
         auto_shutdown=data.get('auto_shutdown', False),
         upload_mode=data.get('upload_mode', 'original'),
         video_quality=data.get('video_quality', 'original'),
-        audio_quality=data.get('audio_quality', '320k')
+        audio_quality=data.get('audio_quality', '320k'),
+        cookies_text=data.get('cookies_text', ''),
+        proxy_url=data.get('proxy_url', '')
     ))
     return {"status": "started"}
 
