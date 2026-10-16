@@ -135,48 +135,79 @@ HTML_UI = """
     <title>Universal Cloud Uploader Pro</title>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <style>
-        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Inter', sans-serif; }
-        body { background: #0b0f19; color: #f8fafc; display: flex; justify-content: center; padding: 25px 12px; }
-        .container { width: 100%; max-width: 700px; background: #161f30; padding: 25px; border-radius: 14px; box-shadow: 0 10px 30px rgba(0,0,0,0.6); }
-        .top-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
-        h2 { color: #38bdf8; font-weight: 700; font-size: 20px; }
-        .form-group { margin-bottom: 14px; }
+        :root {
+            --bg: #070b14; --card: #101827; --card2: #0a1120; --line: rgba(148,163,184,.16);
+            --text: #eef2f7; --muted: #8b98ad; --accent: #38bdf8; --accent2: #2563eb;
+            --green: #34d399; --rose: #f43f5e; --radius: 14px;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif; }
+        body {
+            background:
+                radial-gradient(900px 480px at 15% -10%, rgba(56,189,248,.14), transparent 60%),
+                radial-gradient(800px 420px at 110% 0%, rgba(37,99,235,.12), transparent 55%),
+                var(--bg);
+            color: var(--text); display: flex; justify-content: center; padding: 28px 14px 40px; min-height: 100vh;
+        }
+        .container { width: 100%; max-width: 720px; height: fit-content; background: linear-gradient(180deg, rgba(255,255,255,.025), rgba(255,255,255,0) 120px), var(--card); padding: 26px 26px 22px; border-radius: 20px; border: 1px solid var(--line); box-shadow: 0 24px 60px rgba(0,0,0,.55); }
+        .top-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+        h2 { font-weight: 700; font-size: 21px; letter-spacing: -.01em; background: linear-gradient(90deg, #7dd3fc, #38bdf8 45%, #818cf8); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
+        .section-title { font-size: 12px; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; color: var(--muted); margin: 20px 0 10px; display: flex; align-items: center; gap: 10px; }
+        .section-title::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+        .form-group { margin-bottom: 13px; }
         .row { display: flex; gap: 12px; }
-        .col { flex: 1; }
-        label { display: block; font-size: 13px; margin-bottom: 6px; color: #94a3b8; font-weight: 600; }
-        input[type="text"], input[type="password"], textarea, select { width: 100%; padding: 11px; border-radius: 6px; border: 1px solid #334155; background: #0b0f19; color: #fff; font-size: 13px; outline: none; transition: border-color 0.2s; }
-        input:focus, textarea:focus, select:focus { border-color: #38bdf8; }
-        .btn-row { display: flex; gap: 10px; margin-top: 12px; }
-        button { width: 100%; padding: 12px; background: #0284c7; color: white; border: none; border-radius: 6px; font-size: 14px; font-weight: 600; cursor: pointer; transition: background 0.2s; }
-        button:hover { background: #0369a1; }
-        button:disabled { background: #334155; cursor: not-allowed; }
-        .btn-cancel { background: #e11d48 !important; flex: 0.45; }
-        .btn-cancel:hover { background: #be123c !important; }
-        .btn-logout { width: auto; padding: 6px 14px; background: #475569; margin: 0; font-size: 12px; }
-        .btn-logout:hover { background: #64748b; }
-        .status-box { margin-top: 22px; background: #0b0f19; border-radius: 8px; padding: 16px; border: 1px solid #334155; }
-        .progress-title { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 6px; font-weight: 500; }
-        .progress-bar-bg { width: 100%; height: 10px; background: #334155; border-radius: 5px; overflow: hidden; margin-bottom: 14px; }
-        .progress-bar-fill { width: 0%; height: 100%; background: #38bdf8; transition: width 0.2s linear; }
-        .progress-bar-fill.upload { background: #4ade80; }
+        .col { flex: 1; min-width: 0; }
+        label { display: block; font-size: 12.5px; margin-bottom: 6px; color: var(--muted); font-weight: 600; }
+        input[type="text"], input[type="password"], textarea, select { width: 100%; padding: 11px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--card2); color: var(--text); font-size: 13.5px; outline: none; transition: border-color .15s, box-shadow .15s; }
+        input[type="file"] { width: 100%; font-size: 12.5px; color: var(--muted); background: var(--card2); border: 1px dashed var(--line); border-radius: 10px; padding: 9px 10px; cursor: pointer; }
+        textarea { resize: vertical; line-height: 1.5; }
+        input:focus, textarea:focus, select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(56,189,248,.16); }
+        ::placeholder { color: #5b6a82; }
+        .btn-row { display: flex; gap: 10px; margin-top: 14px; }
+        button { width: 100%; padding: 13px; background: linear-gradient(135deg, #0ea5e9, var(--accent2)); color: #fff; border: none; border-radius: 11px; font-size: 14.5px; font-weight: 600; cursor: pointer; transition: transform .12s, filter .15s, background .15s; box-shadow: 0 8px 20px rgba(14,165,233,.25); }
+        button:hover { filter: brightness(1.1); transform: translateY(-1px); }
+        button:active { transform: translateY(0); }
+        button:disabled { background: #263449; box-shadow: none; cursor: not-allowed; transform: none; filter: none; }
+        .btn-cancel { background: linear-gradient(135deg, #f43f5e, #be123c) !important; flex: 0.45; box-shadow: 0 8px 20px rgba(244,63,94,.22); }
+        .btn-cancel:hover { filter: brightness(1.1); }
+        .btn-logout { width: auto; padding: 7px 15px; background: transparent; border: 1px solid var(--line); margin: 0; font-size: 12px; box-shadow: none; color: var(--muted); }
+        .btn-logout:hover { color: var(--text); border-color: rgba(148,163,184,.4); filter: none; transform: none; }
+        .status-box { margin-top: 22px; background: var(--card2); border-radius: var(--radius); padding: 18px; border: 1px solid var(--line); }
+        .progress-title { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; margin-bottom: 7px; font-weight: 500; color: #dbe4f0; }
+        .progress-title span:first-child { overflow-wrap: anywhere; }
+        .progress-title span:last-child { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+        .progress-bar-bg { width: 100%; height: 9px; background: rgba(148,163,184,.15); border-radius: 99px; overflow: hidden; margin-bottom: 15px; }
+        .progress-bar-fill { width: 0%; height: 100%; border-radius: 99px; background: linear-gradient(90deg, #38bdf8, #818cf8); transition: width .25s ease; }
+        .progress-bar-fill.upload { background: linear-gradient(90deg, #34d399, #10b981); }
         .urls-wrap { position: relative; }
-        .urls-wrap textarea { padding-right: 34px; }
-        .clear-urls-btn { position: absolute; top: 6px; right: 6px; width: 24px; height: 24px; padding: 0; margin: 0; border-radius: 50%; background: #334155; color: #f8fafc; font-size: 13px; line-height: 24px; text-align: center; cursor: pointer; }
-        .clear-urls-btn:hover { background: #e11d48; }
-        .log-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
-        .log-header span { font-size: 12px; color: #64748b; font-weight: 600; }
-        .clear-btn { background: transparent; color: #94a3b8; border: 1px solid #334155; padding: 3px 8px; border-radius: 4px; font-size: 11px; cursor: pointer; width: auto; margin: 0; }
-        .clear-btn:hover { background: #1e293b; color: #f8fafc; }
-        .log-box { height: 160px; background: #05070c; padding: 10px; border-radius: 6px; overflow-y: auto; font-family: monospace; font-size: 12px; color: #4ade80; }
-        .error { color: #f87171 !important; }
-        .hidden { display: none; }
-        .auth-toggle { text-align: center; font-size: 13px; margin-top: 14px; color: #38bdf8; cursor: pointer; text-decoration: underline; }
-        .checkbox-container { display: flex; align-items: center; gap: 8px; margin-top: 12px; background: #0f172a; padding: 10px; border-radius: 6px; border: 1px solid #334155; }
-        .checkbox-container input { width: 17px; height: 17px; accent-color: #38bdf8; cursor: pointer; }
-        .checkbox-container label { margin: 0; cursor: pointer; color: #e2e8f0; font-size: 13px; }
-        .footer-kill { margin-top: 25px; padding-top: 15px; border-top: 1px dashed #334155; text-align: center; }
-        .btn-kill { background: #475569 !important; width: auto; padding: 8px 18px; font-size: 12px; margin: 0; color: #cbd5e1; }
-        .btn-kill:hover { background: #dc2626 !important; color: #fff; }
+        .urls-wrap textarea { padding-right: 36px; }
+        .clear-urls-btn { position: absolute; top: 7px; right: 7px; width: 24px; height: 24px; padding: 0; margin: 0; border-radius: 50%; background: rgba(148,163,184,.18); color: #e2e8f0; font-size: 13px; line-height: 24px; text-align: center; cursor: pointer; box-shadow: none; }
+        .clear-urls-btn:hover { background: var(--rose); filter: none; transform: none; }
+        .log-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 7px; }
+        .log-header span { font-size: 11.5px; color: var(--muted); font-weight: 700; letter-spacing: .07em; text-transform: uppercase; }
+        .clear-btn { background: transparent; color: var(--muted); border: 1px solid var(--line); padding: 4px 10px; border-radius: 7px; font-size: 11px; cursor: pointer; width: auto; margin: 0; box-shadow: none; }
+        .clear-btn:hover { color: var(--text); filter: none; transform: none; }
+        .log-box { height: 210px; background: #04060b; padding: 12px; border-radius: 10px; border: 1px solid rgba(148,163,184,.08); overflow-y: auto; font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; font-size: 12px; line-height: 1.55; color: #4ade80; }
+        .log-box::-webkit-scrollbar { width: 8px; }
+        .log-box::-webkit-scrollbar-thumb { background: #1e293b; border-radius: 4px; }
+        .error { color: #fb7185 !important; }
+        .hidden { display: none !important; }
+        .auth-toggle { text-align: center; font-size: 13px; margin-top: 15px; color: var(--accent); cursor: pointer; }
+        .auth-toggle:hover { text-decoration: underline; }
+        .checkbox-container { display: flex; align-items: center; gap: 9px; margin-top: 13px; background: var(--card2); padding: 11px 12px; border-radius: 10px; border: 1px solid var(--line); }
+        .checkbox-container input { width: 17px; height: 17px; accent-color: var(--accent); cursor: pointer; }
+        .checkbox-container label { margin: 0; cursor: pointer; color: #dbe4f0; font-size: 13px; font-weight: 500; }
+        .footer-kill { margin-top: 24px; padding-top: 16px; border-top: 1px dashed var(--line); text-align: center; }
+        .btn-kill { background: transparent !important; border: 1px solid var(--line); width: auto; padding: 8px 18px; font-size: 12px; margin: 0; color: var(--muted); box-shadow: none; }
+        .btn-kill:hover { background: #dc2626 !important; border-color: #dc2626; color: #fff; filter: none; transform: none; }
+        @media (max-width: 640px) {
+            body { padding: 14px 8px 28px; }
+            .container { padding: 19px 15px 16px; border-radius: 16px; }
+            .row { flex-direction: column; gap: 0; }
+            h2 { font-size: 18px; }
+            .btn-row { flex-direction: column; }
+            .btn-cancel { flex: 1; }
+            .log-box { height: 180px; }
+        }
     </style>
 </head>
 <body>
@@ -203,6 +234,7 @@ HTML_UI = """
                 <button class="btn-logout" onclick="logout()">Logout</button>
             </div>
             
+            <div class="section-title">🔐 Telegram Connection</div>
             <div class="row">
                 <div class="col form-group"><label>Telegram API ID</label><input type="text" id="api_id" placeholder="e.g. 1234567"></div>
                 <div class="col form-group"><label>Telegram API HASH</label><input type="text" id="api_hash" placeholder="e.g. a8659b627..."></div>
@@ -213,6 +245,7 @@ HTML_UI = """
             </div>
 
             <!-- Conversion Options -->
+            <div class="section-title">🎛️ Conversion Options</div>
             <div class="row">
                 <div class="col form-group">
                     <label>Upload Mode / Action</label>
@@ -240,10 +273,16 @@ HTML_UI = """
                         <option value="192k">192 kbps (Standard Clear)</option>
                         <option value="128k">128 kbps (Good Crisp)</option>
                         <option value="96k">96 kbps (Compact Size)</option>
+                        <option value="64k">64 kbps (Small — Voice &amp; Light Music)</option>
+                        <option value="48k">48 kbps (Podcast / Voice — Mono)</option>
+                        <option value="32k">32 kbps (Podcast — Data Saver, Mono)</option>
+                        <option value="24k">24 kbps (Voice — Ultra Saver, Mono)</option>
+                        <option value="16k">16 kbps (Voice Only — Maximum Compression, Mono)</option>
                     </select>
                 </div>
             </div>
 
+            <div class="section-title">🔗 Links &amp; Extras</div>
             <div class="form-group">
                 <label>Download URLs (Enter one link per line)</label>
                 <div class="urls-wrap">
@@ -700,8 +739,22 @@ async def convert_to_mp3(file_path, audio_quality="320k"):
     
     cmd = [
         "ffmpeg", "-y", "-i", file_path, "-vn",
-        "-c:a", "libmp3lame", "-b:a", audio_quality, out_mp3
+        "-c:a", "libmp3lame", "-b:a", audio_quality,
     ]
+    # Speech/podcast bitrates: mono + a lower sample rate keeps voices
+    # clear at a fraction of the size (a stereo music encode at these
+    # rates would sound far worse and compress less).
+    try:
+        _br = int(str(audio_quality).lower().replace("k", "").strip())
+    except Exception:
+        _br = 320
+    if _br <= 64:
+        cmd += ["-ac", "1"]
+    if _br <= 20:
+        cmd += ["-ar", "16000"]
+    elif _br <= 40:
+        cmd += ["-ar", "24000"]
+    cmd.append(out_mp3)
     
     success = await run_ffmpeg_with_live_progress_async(cmd, total_dur, f"Converting Audio ({audio_quality})")
     if success and os.path.exists(out_mp3) and os.path.getsize(out_mp3) > 1000:
@@ -814,8 +867,83 @@ def _pick_new_file(output_dir, before):
     cands.sort(key=lambda f: os.path.getmtime(f))
     return cands[-1]
 
+def _make_session():
+    if USER_PROXY:
+        try:
+            return cffi_requests.Session(impersonate="chrome124", proxies={"http": USER_PROXY, "https": USER_PROXY})
+        except Exception:
+            return cffi_requests.Session(impersonate="chrome124")
+    return cffi_requests.Session(impersonate="chrome124")
+
+def _download_part(url, headers, start, end, part_path, counters, idx, timeout):
+    """Download one byte range into a part file (runs in a worker thread)."""
+    session = _make_session()
+    try:
+        h = dict(headers)
+        h['Range'] = f"bytes={start}-{end}"
+        r = session.get(url, headers=h, stream=True, allow_redirects=True, timeout=timeout)
+        r.raise_for_status()
+        if getattr(r, "status_code", 200) != 206:
+            raise Exception("Server did not honour the range request")
+        written = 0
+        with open(part_path, 'wb') as f:
+            for chunk in r.iter_content(chunk_size=1024 * 1024):
+                if CANCEL_REQUESTED: raise Exception("Cancelled")
+                if chunk:
+                    f.write(chunk)
+                    written += len(chunk)
+                    counters[idx] = written
+        r.close()
+    finally:
+        session.close()
+
+def _parallel_download(url, headers, total, file_path, loop, timeout):
+    """Multi-connection download: split the file into byte ranges fetched
+    in parallel (many servers throttle a single connection, not the total),
+    then join the parts. Raises on any failure so the caller can fall back
+    to the single-stream download."""
+    import concurrent.futures
+    import time as _time
+    n_parts = min(8, max(2, total // (8 * 1024 * 1024)))
+    part_len = (total + n_parts - 1) // n_parts
+    ranges = []
+    for i in range(n_parts):
+        st = i * part_len
+        en = min(total - 1, st + part_len - 1)
+        if st <= en:
+            ranges.append((st, en))
+    counters = [0] * len(ranges)
+    part_paths = [f"{file_path}.part{i}" for i in range(len(ranges))]
+    with concurrent.futures.ThreadPoolExecutor(max_workers=len(ranges)) as ex:
+        futs = [ex.submit(_download_part, url, headers, st, en, part_paths[i], counters, i, timeout)
+                for i, (st, en) in enumerate(ranges)]
+        last_p = 0.0
+        while True:
+            done_all = all(f.done() for f in futs)
+            dl = sum(counters)
+            pct = (dl / total) * 100 if total else 0
+            if pct - last_p >= 1 or pct >= 100 or done_all:
+                last_p = pct
+                update_stage_threadsafe(
+                    "download", pct,
+                    f"Downloading (x{len(ranges)}): {pct:.1f}% ({dl//(1024*1024)}/{total//(1024*1024)} MB)", loop)
+            if done_all:
+                break
+            if CANCEL_REQUESTED:
+                raise Exception("Cancelled")
+            _time.sleep(0.25)
+        for f in futs:
+            f.result()  # re-raises any part failure
+    with open(file_path, 'wb') as out:
+        for pp in part_paths:
+            with open(pp, 'rb') as pf:
+                shutil.copyfileobj(pf, out, length=4 * 1024 * 1024)
+            os.remove(pp)
+    return file_path
+
 def _direct_download_once(url, output_dir, loop, referer=None, timeout=60):
-    """Blocking direct stream download (runs in a thread). Returns path or None."""
+    """Blocking direct stream download (runs in a thread). Returns path or None.
+    Large files on range-capable servers use parallel connections."""
     domain = urlparse(url).netloc
     headers = {
         'User-Agent': BROWSER_UA,
@@ -826,22 +954,33 @@ def _direct_download_once(url, output_dir, loop, referer=None, timeout=60):
     _ck = _cookie_header_for(url)
     if _ck:
         headers['Cookie'] = _ck
-    if USER_PROXY:
-        try:
-            session = cffi_requests.Session(impersonate="chrome124", proxies={"http": USER_PROXY, "https": USER_PROXY})
-        except Exception:
-            session = cffi_requests.Session(impersonate="chrome124")
-    else:
-        session = cffi_requests.Session(impersonate="chrome124")
+    session = _make_session()
     try:
         r = session.get(url, headers=headers, stream=True, allow_redirects=True, timeout=timeout)
         r.raise_for_status()
         ct = r.headers.get('content-type', '').lower()
         if 'text/html' in ct:
             raise Exception("HTML Webpage, not a file")
-        total = int(r.headers.get('content-length', 0))
+        total = int(r.headers.get('content-length', 0) or 0)
         filename = extract_filename_from_url_or_headers(url, r.headers)
         file_path = os.path.join(output_dir, filename)
+        accept_ranges = (r.headers.get('accept-ranges', '') or '').lower()
+        encoding = (r.headers.get('content-encoding', '') or '').lower()
+        if total >= 8 * 1024 * 1024 and 'bytes' in accept_ranges and encoding in ('', 'identity'):
+            r.close()
+            session.close()
+            session = None
+            try:
+                return _parallel_download(url, headers, total, file_path, loop, timeout)
+            except Exception as pe:
+                if CANCEL_REQUESTED: raise
+                add_log(f"Parallel download unavailable ({str(pe)[:100]}); using a single connection.")
+                for leftover in glob.glob(file_path + ".part*"):
+                    try: os.remove(leftover)
+                    except Exception: pass
+                session = _make_session()
+                r = session.get(url, headers=headers, stream=True, allow_redirects=True, timeout=timeout)
+                r.raise_for_status()
         dl = 0
         last_p = 0
         with open(file_path, 'wb') as f:
@@ -860,9 +999,10 @@ def _direct_download_once(url, output_dir, loop, referer=None, timeout=60):
         r.close()
         return file_path
     finally:
-        session.close()
+        if session is not None:
+            session.close()
 
-def _ytdlp_download_once(url, output_dir, loop, use_impersonate, player_clients=None, fmt=None):
+def _ytdlp_download_once(url, output_dir, loop, use_impersonate, player_clients=None, fmt=None, quick=False):
     """Blocking yt-dlp download (runs in a thread). Returns path or None."""
     import yt_dlp
     last_p = [0]
@@ -890,10 +1030,12 @@ def _ytdlp_download_once(url, output_dir, loop, use_impersonate, player_clients=
         'merge_output_format': 'mp4',
         'nocheckcertificate': True,
         'no_warnings': True,
-        'retries': 10,
-        'extractor_retries': 3,
-        'fragment_retries': 10,
-        'concurrent_fragment_downloads': 4,
+        'retries': 3 if quick else 10,
+        'extractor_retries': 1 if quick else 3,
+        'fragment_retries': 3 if quick else 10,
+        'concurrent_fragment_downloads': 8,
+        'http_chunk_size': 10 * 1024 * 1024,
+        'buffersize': 1024 * 1024,
         'socket_timeout': 30,
         'geo_bypass': True,
         'http_headers': {
@@ -935,16 +1077,20 @@ def _ytdlp_download_once(url, output_dir, loop, use_impersonate, player_clients=
             return merged
         return _pick_new_file(output_dir, before)
 
-_YTDLP_UPDATE_TRIED = False
+_YTDLP_UPDATE_TASK = None
 
 async def _ensure_latest_ytdlp():
-    """One-time per run: upgrade yt-dlp to the nightly build, which carries
-    the newest extractor fixes (the workflow file itself cannot be updated
-    by the GitHub App, so this happens at runtime instead)."""
-    global _YTDLP_UPDATE_TRIED
-    if _YTDLP_UPDATE_TRIED:
-        return
-    _YTDLP_UPDATE_TRIED = True
+    """One-time: upgrade yt-dlp, which carries the newest extractor fixes
+    (the workflow file itself cannot be updated by the GitHub App, so this
+    happens at runtime instead). Runs as a shared task: the worker
+    pre-starts it so the wait overlaps other work, and download attempts
+    simply await the same task."""
+    global _YTDLP_UPDATE_TASK
+    if _YTDLP_UPDATE_TASK is None:
+        _YTDLP_UPDATE_TASK = asyncio.ensure_future(_update_ytdlp_impl())
+    await _YTDLP_UPDATE_TASK
+
+async def _update_ytdlp_impl():
     try:
         add_log("Updating yt-dlp (extractor fixes)...")
         def _pip(pkgs):
@@ -967,7 +1113,7 @@ async def _ensure_latest_ytdlp():
         add_log(f"yt-dlp update skipped: {str(e)[:160]}")
 
 POT_SERVER_HOME = ""
-_YT_RUNTIME_TRIED = False
+_YT_GOOD_ATTEMPT = None
 
 def _default_run(cmd, cwd=None, timeout=300):
     return subprocess.run(cmd, capture_output=True, text=True, cwd=cwd, timeout=timeout)
@@ -1033,11 +1179,16 @@ def _yt_runtime_setup_blocking(run=None, download=None):
         lines.append(f"PO-token setup skipped: {str(e)[:100]}")
     return lines, pot_home
 
+_YT_RUNTIME_TASK = None
+
 async def _ensure_youtube_runtime():
-    global _YT_RUNTIME_TRIED, POT_SERVER_HOME
-    if _YT_RUNTIME_TRIED:
-        return
-    _YT_RUNTIME_TRIED = True
+    global _YT_RUNTIME_TASK
+    if _YT_RUNTIME_TASK is None:
+        _YT_RUNTIME_TASK = asyncio.ensure_future(_youtube_runtime_impl())
+    await _YT_RUNTIME_TASK
+
+async def _youtube_runtime_impl():
+    global POT_SERVER_HOME
     try:
         add_log("Setting up YouTube runtime (JS runtime + PO-token provider)...")
         lines, pot_home = await asyncio.to_thread(_yt_runtime_setup_blocking)
@@ -1099,6 +1250,11 @@ async def _attempt_ytdlp(url, output_dir):
             (False, ["web_creator"], yt_fmt),
             (True, ["web"], yt_fmt),
         ]
+        # The client that worked last time goes first - re-walking the
+        # whole ladder for every link was a major slowdown in multi-link
+        # runs (each failing attempt is a full extraction round-trip).
+        if _YT_GOOD_ATTEMPT is not None:
+            attempts.sort(key=lambda a: 0 if (a[0], a[1]) == _YT_GOOD_ATTEMPT else 1)
         add_log("YouTube link: trying several player clients until one works...")
     elif _is_known_video_page(url):
         # Bot-protected streaming sites work better WITH browser impersonation.
@@ -1107,12 +1263,16 @@ async def _attempt_ytdlp(url, output_dir):
         # Sites that already work keep the plain attempt first.
         attempts = [(False, None, None), (True, None, None)]
     last_err = None
-    for use_imp, clients, fmt in attempts:
+    for att_i, (use_imp, clients, fmt) in enumerate(attempts):
         if CANCEL_REQUESTED: return None
         label = f"client={'+'.join(clients) if clients else 'default'}, impersonate={'on' if use_imp else 'off'}"
         try:
-            res = await asyncio.to_thread(_ytdlp_download_once, url, output_dir, loop, use_imp, clients, fmt)
+            res = await asyncio.to_thread(
+                _ytdlp_download_once, url, output_dir, loop, use_imp, clients, fmt,
+                att_i < len(attempts) - 1)
             if res and os.path.exists(res):
+                if is_youtube:
+                    globals()["_YT_GOOD_ATTEMPT"] = (use_imp, clients)
                 add_log(f"yt-dlp succeeded ({label}).")
                 return res
         except Exception as e:
@@ -1363,6 +1523,12 @@ async def background_worker(api_id, api_hash, bot_token, chat_id, urls, auto_shu
     if USER_PROXY:
         add_log("Proxy enabled for downloads in this run.")
 
+    # Pre-start one-time setup in the background so it overlaps the first
+    # downloads/uploads instead of blocking the first yt-dlp attempt.
+    asyncio.ensure_future(_ensure_latest_ytdlp())
+    if any("youtube" in u.lower() or "youtu.be" in u.lower() for u in urls):
+        asyncio.ensure_future(_ensure_youtube_runtime())
+
     prepared_queue = asyncio.Queue(maxsize=2)
 
     # Overall progress: each item scores 0.5 once prepared (downloaded +
@@ -1434,8 +1600,8 @@ async def background_worker(api_id, api_hash, bot_token, chat_id, urls, auto_shu
                 if CANCEL_REQUESTED:
                     break
                 if idx > 1:
-                    add_log("Cooldown delay (3s)...")
-                    await asyncio.sleep(3)
+                    add_log("Cooldown delay (1s)...")
+                    await asyncio.sleep(1)
                 if CANCEL_REQUESTED:
                     break
                 item = await prepare_item(idx, url)
