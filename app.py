@@ -991,7 +991,7 @@ def _direct_download_once(url, output_dir, loop, referer=None, timeout=60):
                     f.write(chunk)
                     if total:
                         pct = (dl / total) * 100
-                        if pct - last_p >= 2 or pct >= 100:
+                        if pct - last_p >= 1 or pct >= 100:
                             last_p = pct
                             update_stage_threadsafe(
                                 "download", pct,
@@ -1005,26 +1005,63 @@ def _direct_download_once(url, output_dir, loop, referer=None, timeout=60):
 def _ytdlp_download_once(url, output_dir, loop, use_impersonate, player_clients=None, fmt=None, quick=False):
     """Blocking yt-dlp download (runs in a thread). Returns path or None."""
     import yt_dlp
-    last_p = [0]
+    import time as _time
+    last_p = [0.0]
+    last_t = [0.0]
+
+    def _fmt_speed(d):
+        sp = d.get('speed')
+        if sp:
+            return f"{sp / (1024 * 1024):.2f} MB/s"
+        return re.sub(r'\x1b\[[0-9;]*m', '', str(d.get('_speed_str', 'N/A')))
 
     def my_hook(d):
         if CANCEL_REQUESTED: raise Exception("Cancelled")
-        if d['status'] == 'downloading':
-            p_str = d.get('_percent_str', '0%')
-            p_str = re.sub(r'\x1b\[[0-9;]*m', '', str(p_str)).replace('%', '').strip()
+        st = d.get('status')
+        if st == 'finished':
+            update_stage_threadsafe("download", 100.0, "Download complete - processing...", loop)
+            return
+        if st != 'downloading':
+            return
+        # Compute the percent from raw byte counts: the pre-formatted
+        # percent string is missing or unparseable for several download
+        # types (chunked HTTP, some HLS/DASH), which used to leave the
+        # bar frozen at 0% for the whole download.
+        total = d.get('total_bytes') or d.get('total_bytes_estimate')
+        dl = d.get('downloaded_bytes') or 0
+        p = None
+        frag_note = ""
+        if total:
+            p = (dl / total) * 100.0
+        elif d.get('fragment_count'):
+            fi = d.get('fragment_index') or 0
+            fc = d.get('fragment_count')
+            p = (fi / fc) * 100.0
+            frag_note = f" (part {fi}/{fc})"
+        else:
+            p_str = re.sub(r'\x1b\[[0-9;]*m', '', str(d.get('_percent_str', ''))).replace('%', '').strip()
             try: p = float(p_str)
-            except Exception: p = 0.0
-            if p - last_p[0] >= 2 or p >= 100:
-                last_p[0] = p
-                speed = d.get('_speed_str', 'N/A')
-                speed = re.sub(r'\x1b\[[0-9;]*m', '', str(speed))
-                update_stage_threadsafe(
-                    "download", p, f"Downloading: {p:.1f}% | Speed: {speed}", loop)
+            except Exception: p = None
+        if p is None:
+            return
+        now = _time.monotonic()
+        if p - last_p[0] >= 1 or p >= 100 or (now - last_t[0] >= 1.0 and p > last_p[0]):
+            last_p[0] = p
+            last_t[0] = now
+            update_stage_threadsafe(
+                "download", p,
+                f"Downloading: {p:.1f}% | Speed: {_fmt_speed(d)}{frag_note}", loop)
+
+    def my_pp_hook(d):
+        if d.get('status') in ('started', 'processing'):
+            update_stage_threadsafe(
+                "download", 100.0, "Processing media (merging / converting formats)...", loop)
 
     before = set(glob.glob(os.path.join(output_dir, "*")))
     ydl_opts = {
         'outtmpl': os.path.join(output_dir, "%(title).100s.%(ext)s"),
         'progress_hooks': [my_hook],
+        'postprocessor_hooks': [my_pp_hook],
         'format': fmt or 'best/bestvideo+bestaudio/bestvideo*+bestaudio',
         'js_runtimes': {'deno': {}, 'node': {}},
         'merge_output_format': 'mp4',
@@ -1229,6 +1266,7 @@ def _probe_youtube_formats_blocking(url, clients):
     return f"client={'+'.join(clients)}: formats={len(fmts)} (video+audio={va}, video-only={vo}, audio-only={ao}) sample: {sample}"
 
 async def _attempt_ytdlp(url, output_dir):
+    await set_progress("download", 0.0, "Preparing downloader...")
     await _ensure_latest_ytdlp()
     loop = asyncio.get_running_loop()
     host = (urlparse(url).netloc or "").lower()
@@ -1262,6 +1300,7 @@ async def _attempt_ytdlp(url, output_dir):
     else:
         # Sites that already work keep the plain attempt first.
         attempts = [(False, None, None), (True, None, None)]
+    await set_progress("download", 0.0, "Contacting site / extracting info...")
     last_err = None
     for att_i, (use_imp, clients, fmt) in enumerate(attempts):
         if CANCEL_REQUESTED: return None
@@ -1370,6 +1409,29 @@ async def _attempt_page_streams(url, output_dir):
     return None
 
 
+def _dir_size(path):
+    total = 0
+    for root, _dirs, files in os.walk(path):
+        for f in files:
+            try: total += os.path.getsize(os.path.join(root, f))
+            except Exception: pass
+    return total
+
+async def _watch_download_size(size_fn, label_prefix):
+    """Mirror a growing download size onto the download stage, for
+    downloaders that expose no progress callbacks (Mega, Google Drive)."""
+    last_mb = -1.0
+    while not CANCEL_REQUESTED:
+        try:
+            mb = size_fn() / (1024 * 1024)
+        except Exception:
+            mb = 0.0
+        if abs(mb - last_mb) >= 0.5:
+            last_mb = mb
+            cur = STATE["stages"]["download"]["percent"]
+            await set_progress("download", cur, f"{label_prefix}: {mb:.1f} MB downloaded...")
+        await asyncio.sleep(1.0)
+
 async def download_file_with_progress(url, output_dir="downloads"):
     global CANCEL_REQUESTED, LAST_DOWNLOAD_ERROR
     LAST_DOWNLOAD_ERROR = ""
@@ -1388,7 +1450,12 @@ async def download_file_with_progress(url, output_dir="downloads"):
             from mega import Mega
             mega = Mega()
             m = mega.login()
-            return await asyncio.to_thread(m.download_url, url, dest_path=output_dir)
+            await set_progress("download", 0.0, "Downloading from Mega: 0.0 MB downloaded...")
+            watcher = asyncio.ensure_future(_watch_download_size(lambda: _dir_size(output_dir), "Downloading from Mega"))
+            try:
+                return await asyncio.to_thread(m.download_url, url, dest_path=output_dir)
+            finally:
+                watcher.cancel()
         except Exception as e: add_log(f"❌ Mega download failed: {e}", True)
 
     if "drive.google.com" in url:
@@ -1396,7 +1463,14 @@ async def download_file_with_progress(url, output_dir="downloads"):
         try:
             import gdown
             output_file = os.path.join(output_dir, "gdrive_file")
-            res = await asyncio.to_thread(gdown.download, url, output_file, quiet=False, fuzzy=True)
+            await set_progress("download", 0.0, "Downloading from Google Drive: 0.0 MB downloaded...")
+            watcher = asyncio.ensure_future(_watch_download_size(
+                lambda: os.path.getsize(output_file) if os.path.exists(output_file) else 0,
+                "Downloading from Google Drive"))
+            try:
+                res = await asyncio.to_thread(gdown.download, url, output_file, quiet=False, fuzzy=True)
+            finally:
+                watcher.cancel()
             if res and os.path.exists(res): return res
         except Exception as e: add_log(f"❌ GDrive download failed: {e}", True)
 
@@ -1562,6 +1636,7 @@ async def background_worker(api_id, api_hash, bot_token, chat_id, urls, auto_shu
             add_log(f"\n==========================================")
             add_log(f"Preparing ({idx}/{len(urls)}): {url}")
             add_log(f"==========================================")
+            await set_progress("download", 0.0, f"Starting download ({idx}/{len(urls)})...")
             raw_file = await download_file_with_progress(url, output_dir=download_dir)
             if CANCEL_REQUESTED:
                 return {"idx": idx, "url": url, "error": "cancelled", "download_dir": download_dir}
@@ -1625,7 +1700,7 @@ async def background_worker(api_id, api_hash, bot_token, chat_id, urls, auto_shu
             async def progress_cb(current, total):
                 if CANCEL_REQUESTED: raise Exception("Cancelled by user")
                 pct = (current / total) * 100 if total else 0
-                if pct - last_pct[0] >= 2 or pct >= 100:
+                if pct - last_pct[0] >= 1 or pct >= 100:
                     last_pct[0] = pct
                     await set_progress(
                         "upload", pct,
