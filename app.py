@@ -40,6 +40,10 @@ STATE = {
     "total_urls": 0,
     "task_label": "Status: Idle",
     "percent": 0.0,
+    "stages": {
+        "download": {"percent": 0.0, "label": "Download/Convert: Idle"},
+        "upload": {"percent": 0.0, "label": "Upload: Idle"}
+    },
     "logs": []
 }
 active_sockets = set()
@@ -52,6 +56,23 @@ async def broadcast(data):
             await ws.send_json(data)
         except Exception:
             active_sockets.discard(ws)
+
+
+async def set_progress(stage, percent, label):
+    STATE["stages"][stage] = {"percent": percent, "label": label}
+    STATE["percent"] = percent
+    STATE["task_label"] = label
+    await broadcast({"type": "progress", "stage": stage, "percent": percent, "label": label})
+
+def update_stage_threadsafe(stage, percent, label, loop):
+    STATE["stages"][stage] = {"percent": percent, "label": label}
+    STATE["percent"] = percent
+    STATE["task_label"] = label
+    try:
+        asyncio.run_coroutine_threadsafe(
+            broadcast({"type": "progress", "stage": stage, "percent": percent, "label": label}), loop)
+    except Exception:
+        pass
 
 def add_log(msg, is_error=False):
     log_item = {"msg": msg, "is_error": is_error}
@@ -98,6 +119,11 @@ HTML_UI = """
         .progress-title { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 6px; font-weight: 500; }
         .progress-bar-bg { width: 100%; height: 10px; background: #334155; border-radius: 5px; overflow: hidden; margin-bottom: 14px; }
         .progress-bar-fill { width: 0%; height: 100%; background: #38bdf8; transition: width 0.2s linear; }
+        .progress-bar-fill.upload { background: #4ade80; }
+        .urls-wrap { position: relative; }
+        .urls-wrap textarea { padding-right: 34px; }
+        .clear-urls-btn { position: absolute; top: 6px; right: 6px; width: 24px; height: 24px; padding: 0; margin: 0; border-radius: 50%; background: #334155; color: #f8fafc; font-size: 13px; line-height: 24px; text-align: center; cursor: pointer; }
+        .clear-urls-btn:hover { background: #e11d48; }
         .log-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
         .log-header span { font-size: 12px; color: #64748b; font-weight: 600; }
         .clear-btn { background: transparent; color: #94a3b8; border: 1px solid #334155; padding: 3px 8px; border-radius: 4px; font-size: 11px; cursor: pointer; width: auto; margin: 0; }
@@ -181,7 +207,10 @@ HTML_UI = """
 
             <div class="form-group">
                 <label>Download URLs (Enter one link per line)</label>
-                <textarea id="file_urls" rows="4" placeholder="https://example.com/movie.mp4&#10;https://drive.google.com/file/d/...&#10;https://streamingsite.com/video.mkv"></textarea>
+                <div class="urls-wrap">
+                    <textarea id="file_urls" rows="4" placeholder="https://example.com/movie.mp4&#10;https://drive.google.com/file/d/...&#10;https://streamingsite.com/video.mkv"></textarea>
+                    <button type="button" class="clear-urls-btn" title="Clear all links" onclick="clearUrls()">&#10005;</button>
+                </div>
             </div>
 
             <div class="checkbox-container">
@@ -202,6 +231,20 @@ HTML_UI = """
                 </div>
                 <div class="progress-bar-bg">
                     <div class="progress-bar-fill" id="progress_bar"></div>
+                </div>
+                <div class="progress-title">
+                    <span id="dl_label">Download/Convert: Idle</span>
+                    <span id="dl_percent">0%</span>
+                </div>
+                <div class="progress-bar-bg">
+                    <div class="progress-bar-fill" id="dl_bar"></div>
+                </div>
+                <div class="progress-title">
+                    <span id="up_label">Upload: Idle</span>
+                    <span id="up_percent">0%</span>
+                </div>
+                <div class="progress-bar-bg" style="margin-bottom: 14px;">
+                    <div class="progress-bar-fill upload" id="up_bar"></div>
                 </div>
                 <div class="log-header">
                     <span>Live Console Output</span>
@@ -286,6 +329,19 @@ HTML_UI = """
             location.reload();
         }
 
+        function clearUrls() {
+            const ta = document.getElementById('file_urls');
+            ta.value = '';
+            ta.focus();
+        }
+
+        function setStageBar(stage, percent, label) {
+            const pre = stage === 'upload' ? 'up' : 'dl';
+            document.getElementById(pre + '_label').textContent = label;
+            document.getElementById(pre + '_percent').textContent = percent.toFixed(1) + '%';
+            document.getElementById(pre + '_bar').style.width = percent + '%';
+        }
+
         function clearLogs() {
             document.getElementById('logs').innerHTML = '';
         }
@@ -299,6 +355,10 @@ HTML_UI = """
                     document.getElementById('task_label').textContent = d.state.task_label;
                     document.getElementById('percent_text').textContent = d.state.percent.toFixed(1) + '%';
                     document.getElementById('progress_bar').style.width = d.state.percent + '%';
+                    if (d.state.stages) {
+                        setStageBar('download', d.state.stages.download.percent, d.state.stages.download.label);
+                        setStageBar('upload', d.state.stages.upload.percent, d.state.stages.upload.label);
+                    }
                     document.getElementById('startBtn').disabled = d.state.is_running;
                     document.getElementById('cancelBtn').disabled = !d.state.is_running;
                     logBox.innerHTML = '';
@@ -319,6 +379,7 @@ HTML_UI = """
                     document.getElementById('task_label').textContent = d.label;
                     document.getElementById('percent_text').textContent = d.percent.toFixed(1) + '%';
                     document.getElementById('progress_bar').style.width = d.percent + '%';
+                    if (d.stage) setStageBar(d.stage, d.percent, d.label);
                 } else if(d.type === 'status_change') {
                     document.getElementById('startBtn').disabled = d.is_running;
                     document.getElementById('cancelBtn').disabled = !d.is_running;
@@ -553,9 +614,7 @@ async def run_ffmpeg_with_live_progress_async(cmd, total_duration, label):
             pct = min((curr_sec / total_duration) * 100.0, 100.0)
             if pct - last_pct >= 1.0 or pct >= 100.0:
                 last_pct = pct
-                STATE["percent"] = pct
-                STATE["task_label"] = f"{label}: {pct:.1f}%"
-                await broadcast({"type": "progress", "percent": pct, "label": STATE["task_label"]})
+                await set_progress("download", pct, f"{label}: {pct:.1f}%")
 
     await process.wait()
     CURRENT_SUBPROCESS = None
@@ -640,6 +699,235 @@ def modify_file_metadata(file_path):
                 f.write(b"\x00")
     except Exception: pass
 
+# ----------------- Download engines -----------------
+
+BROWSER_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+
+KNOWN_VIDEO_HOSTS = (
+    "youtube.com", "youtu.be", "pornhub", "xhamster", "xnxx", "xvideos",
+    "redtube", "youporn", "vimeo.com", "dailymotion.com", "facebook.com",
+    "instagram.com", "tiktok.com", "twitter.com", "x.com", "twitch.tv",
+    "streamtape", "doodstream", "dood.", "mixdrop", "filemoon", "vidhide",
+)
+
+DIRECT_FILE_EXTS = (
+    ".mp4", ".mkv", ".avi", ".mov", ".webm", ".mp3", ".flac", ".m4a",
+    ".wav", ".aac", ".ts", ".zip", ".7z", ".rar", ".tar", ".gz", ".iso",
+    ".apk", ".bin", ".pdf",
+)
+
+def _url_host(url):
+    return urlparse(url).netloc.lower()
+
+def _is_direct_file_url(url):
+    return urlparse(url).path.lower().endswith(DIRECT_FILE_EXTS)
+
+def _is_known_video_page(url):
+    host = _url_host(url)
+    return any(h in host for h in KNOWN_VIDEO_HOSTS) and not _is_direct_file_url(url)
+
+def _page_origin(url):
+    p = urlparse(url)
+    return f"{p.scheme}://{p.netloc}"
+
+def _pick_new_file(output_dir, before):
+    cands = []
+    for f in glob.glob(os.path.join(output_dir, "*")):
+        if f in before or not os.path.isfile(f):
+            continue
+        if f.endswith((".part", ".ytdl", ".tmp", ".temp", ".jpg", ".png", ".webp")):
+            continue
+        cands.append(f)
+    if not cands:
+        return None
+    cands.sort(key=lambda f: os.path.getmtime(f))
+    return cands[-1]
+
+def _direct_download_once(url, output_dir, loop, referer=None, timeout=60):
+    """Blocking direct stream download (runs in a thread). Returns path or None."""
+    domain = urlparse(url).netloc
+    headers = {
+        'User-Agent': BROWSER_UA,
+        'Accept': '*/*',
+        'Accept-Language': 'en-US,en;q=0.9',
+        'Referer': referer or f"https://{domain}/",
+    }
+    session = cffi_requests.Session(impersonate="chrome124")
+    try:
+        r = session.get(url, headers=headers, stream=True, allow_redirects=True, timeout=timeout)
+        r.raise_for_status()
+        ct = r.headers.get('content-type', '').lower()
+        if 'text/html' in ct:
+            raise Exception("HTML Webpage, not a file")
+        total = int(r.headers.get('content-length', 0))
+        filename = extract_filename_from_url_or_headers(url, r.headers)
+        file_path = os.path.join(output_dir, filename)
+        dl = 0
+        last_p = 0
+        with open(file_path, 'wb') as f:
+            for chunk in r.iter_content(chunk_size=2*1024*1024):
+                if CANCEL_REQUESTED: raise Exception("Cancelled")
+                if chunk:
+                    dl += len(chunk)
+                    f.write(chunk)
+                    if total:
+                        pct = (dl / total) * 100
+                        if pct - last_p >= 2 or pct >= 100:
+                            last_p = pct
+                            update_stage_threadsafe(
+                                "download", pct,
+                                f"Downloading: {pct:.1f}% ({dl//(1024*1024)}/{total//(1024*1024)} MB)", loop)
+        r.close()
+        return file_path
+    finally:
+        session.close()
+
+def _ytdlp_download_once(url, output_dir, loop, use_impersonate):
+    """Blocking yt-dlp download (runs in a thread). Returns path or None."""
+    import yt_dlp
+    last_p = [0]
+
+    def my_hook(d):
+        if CANCEL_REQUESTED: raise Exception("Cancelled")
+        if d['status'] == 'downloading':
+            p_str = d.get('_percent_str', '0%')
+            p_str = re.sub(r'\x1b\[[0-9;]*m', '', str(p_str)).replace('%', '').strip()
+            try: p = float(p_str)
+            except Exception: p = 0.0
+            if p - last_p[0] >= 2 or p >= 100:
+                last_p[0] = p
+                speed = d.get('_speed_str', 'N/A')
+                speed = re.sub(r'\x1b\[[0-9;]*m', '', str(speed))
+                update_stage_threadsafe(
+                    "download", p, f"Downloading: {p:.1f}% | Speed: {speed}", loop)
+
+    before = set(glob.glob(os.path.join(output_dir, "*")))
+    ydl_opts = {
+        'outtmpl': os.path.join(output_dir, "%(title).100s.%(ext)s"),
+        'progress_hooks': [my_hook],
+        'format': 'best/bestvideo+bestaudio/bestvideo*+bestaudio',
+        'merge_output_format': 'mp4',
+        'nocheckcertificate': True,
+        'no_warnings': True,
+        'retries': 10,
+        'extractor_retries': 3,
+        'fragment_retries': 10,
+        'concurrent_fragment_downloads': 4,
+        'socket_timeout': 30,
+        'geo_bypass': True,
+        'http_headers': {
+            'User-Agent': BROWSER_UA,
+            'Accept-Language': 'en-US,en;q=0.9',
+            'Referer': _page_origin(url) + "/",
+        },
+    }
+    if use_impersonate:
+        try:
+            from yt_dlp.networking.impersonate import ImpersonateTarget
+            ydl_opts['impersonate'] = ImpersonateTarget.from_str('chrome')
+        except Exception:
+            ydl_opts['impersonate'] = 'chrome'
+
+    with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+        info = ydl.extract_info(url, download=True)
+        if info is not None and 'entries' in info and info['entries']:
+            info = info['entries'][0]
+        fname = None
+        if info is not None:
+            try: fname = ydl.prepare_filename(info)
+            except Exception: fname = None
+        if fname and os.path.exists(fname):
+            return fname
+        merged = (fname.rsplit('.', 1)[0] + '.mp4') if fname else None
+        if merged and os.path.exists(merged):
+            return merged
+        return _pick_new_file(output_dir, before)
+
+async def _attempt_ytdlp(url, output_dir):
+    loop = asyncio.get_running_loop()
+    # Bot-protected streaming sites work better WITH browser impersonation;
+    # sites that already work (e.g. XNXX) keep the plain attempt first.
+    variants = [True, False] if _is_known_video_page(url) else [False, True]
+    last_err = None
+    for use_imp in variants:
+        if CANCEL_REQUESTED: return None
+        try:
+            res = await asyncio.to_thread(_ytdlp_download_once, url, output_dir, loop, use_imp)
+            if res and os.path.exists(res):
+                return res
+        except Exception as e:
+            last_err = e
+            add_log(f"yt-dlp attempt (impersonate={'on' if use_imp else 'off'}) failed: {str(e)[:220]}")
+    if last_err:
+        add_log(f"yt-dlp error: {str(last_err)[:220]}")
+    return None
+
+async def _attempt_page_streams(url, output_dir):
+    """Fallback for video pages whose extractor fails: read the page like a
+    browser, pull the HLS / MP4 stream URLs the player itself uses, and
+    download those."""
+    try:
+        add_log("Trying page-stream fallback (looking for HLS/MP4 in the page)...")
+        headers = {
+            'User-Agent': BROWSER_UA,
+            'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+            'Accept-Language': 'en-US,en;q=0.9',
+            'Referer': 'https://www.google.com/',
+        }
+
+        def fetch_page():
+            s = cffi_requests.Session(impersonate="chrome124")
+            try:
+                r = s.get(url, headers=headers, allow_redirects=True, timeout=30)
+                r.raise_for_status()
+                return r.text
+            finally:
+                s.close()
+
+        html = await asyncio.to_thread(fetch_page)
+        if not html:
+            return None
+        text = html.replace("\\/", "/").replace("\\u0026", "&").replace("&amp;", "&")
+        text = re.sub(r'\\u([0-9a-fA-F]{4})', lambda m: chr(int(m.group(1), 16)), text)
+
+        def uniq(seq):
+            out = []
+            for x in seq:
+                if x not in out: out.append(x)
+            return out
+
+        m3u8s = uniq(re.findall(r'https?://[^\s"\'\\<>]+?\.m3u8(?:\?[^\s"\'\\<>]*)?', text))
+        mp4s = [u for u in uniq(re.findall(r'https?://[^\s"\'\\<>]+?\.mp4(?:\?[^\s"\'\\<>]*)?', text))
+                if not any(k in u.lower() for k in ("thumb", "preview", "trailer", "sample", "poster"))]
+
+        loop = asyncio.get_running_loop()
+        if m3u8s:
+            stream = next((u for u in m3u8s if 'master' in u.lower()), m3u8s[0])
+            add_log("Found an HLS stream in the page, downloading it...")
+            try:
+                res = await asyncio.to_thread(_ytdlp_download_once, stream, output_dir, loop, False)
+                if res and os.path.exists(res):
+                    return res
+            except Exception as e:
+                add_log(f"HLS stream download failed: {str(e)[:200]}")
+        if mp4s:
+            def qscore(u):
+                m = re.search(r'(2160|1440|1080|720|480|360|240)p?', u)
+                return int(m.group(1)) if m else 0
+            mp4s.sort(key=qscore, reverse=True)
+            add_log("Found a direct MP4 stream in the page, downloading it...")
+            try:
+                res = await asyncio.to_thread(
+                    _direct_download_once, mp4s[0], output_dir, loop, url, 60)
+                if res and os.path.exists(res):
+                    return res
+            except Exception as e:
+                add_log(f"Page MP4 download failed: {str(e)[:200]}")
+    except Exception as e:
+        add_log(f"Page-stream fallback failed: {str(e)[:200]}")
+    return None
+
+
 async def download_file_with_progress(url, output_dir="downloads"):
     global CANCEL_REQUESTED
     os.makedirs(output_dir, exist_ok=True)
@@ -678,128 +966,46 @@ async def download_file_with_progress(url, output_dir="downloads"):
             elif "url" in res: url = res["url"]
         except Exception: pass
 
-    try:
-        add_log("🔗 Attempting direct stream download...")
-        def req_download():
-            session = cffi_requests.Session(impersonate="chrome124")
-            try:
-                r = session.get(url, headers=headers, stream=True, allow_redirects=True, timeout=40)
-                r.raise_for_status()
-                ct = r.headers.get('content-type', '').lower()
-                if 'text/html' in ct: raise Exception("HTML Webpage")
-                
-                total = int(r.headers.get('content-length', 0))
-                filename = extract_filename_from_url_or_headers(url, r.headers)
-                file_path = os.path.join(output_dir, filename)
-                dl = 0
-                last_p = 0
-                with open(file_path, 'wb') as f:
-                    for chunk in r.iter_content(chunk_size=2*1024*1024):
-                        if CANCEL_REQUESTED: raise Exception("Cancelled")
-                        if chunk:
-                            dl += len(chunk)
-                            f.write(chunk)
-                            if total:
-                                pct = (dl / total) * 100
-                                if pct - last_p >= 2 or pct >= 100:
-                                    last_p = pct
-                                    STATE["percent"] = pct
-                                    STATE["task_label"] = f"Downloading: {pct:.1f}% ({dl//(1024*1024)}/{total//(1024*1024)} MB)"
-                                    asyncio.run_coroutine_threadsafe(
-                                        broadcast({"type": "progress", "percent": pct, "label": STATE["task_label"]}),
-                                        loop
-                                    )
-                r.close()
-                return file_path
-            finally:
-                session.close()
+    loop = asyncio.get_running_loop()
 
-        loop = asyncio.get_running_loop()
-        res = await asyncio.to_thread(req_download)
-        if res and os.path.exists(res): return res
-    except Exception:
-        add_log("ℹ️ Switching to yt-dlp extractor...")
-
-    try:
-        import yt_dlp
-        loop = asyncio.get_running_loop()
-        last_p = 0
-        def my_hook(d):
-            nonlocal last_p
-            if CANCEL_REQUESTED: raise Exception("Cancelled")
-            if d['status'] == 'downloading':
-                p_str = d.get('_percent_str', '0%').replace('%', '').strip()
-                try: p = float(p_str)
-                except: p = 0.0
-                if p - last_p >= 2 or p >= 100:
-                    last_p = p
-                    STATE["percent"] = p
-                    speed = d.get('_speed_str', 'N/A')
-                    STATE["task_label"] = f"Downloading: {p:.1f}% | Speed: {speed}"
-                    asyncio.run_coroutine_threadsafe(
-                        broadcast({"type": "progress", "percent": p, "label": STATE["task_label"]}),
-                        loop
-                    )
-
-        ydl_opts = {
-            'outtmpl': os.path.join(output_dir, "%(title).100s.%(ext)s"),
-            'progress_hooks': [my_hook],
-            'format': 'best/bestvideo+bestaudio',
-            'nocheckcertificate': True,
-            'no_warnings': True,
-            'retries': 5
-        }
-
-        def run_ytdlp():
-            with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-                info = ydl.extract_info(url, download=True)
-                fname = ydl.prepare_filename(info)
-                if os.path.exists(fname): return fname
-                files = glob.glob(os.path.join(output_dir, "*"))
-                return files[0] if files else None
-
-        res = await asyncio.to_thread(run_ytdlp)
-        if res and os.path.exists(res): return res
-    except Exception as e:
-        add_log(f"⚠️ yt-dlp error: {e}")
-
-    try:
-        def req_download_fallback():
-            session = cffi_requests.Session(impersonate="chrome124")
-            try:
-                r = session.get(url, headers=headers, stream=True, allow_redirects=True, timeout=60)
-                r.raise_for_status()
-                total = int(r.headers.get('content-length', 0))
-                filename = extract_filename_from_url_or_headers(url, r.headers)
-                file_path = os.path.join(output_dir, filename)
-                dl = 0
-                last_p = 0
-                with open(file_path, 'wb') as f:
-                    for chunk in r.iter_content(chunk_size=2*1024*1024):
-                        if CANCEL_REQUESTED: raise Exception("Cancelled")
-                        if chunk:
-                            dl += len(chunk)
-                            f.write(chunk)
-                            if total:
-                                pct = (dl / total) * 100
-                                if pct - last_p >= 2 or pct >= 100:
-                                    last_p = pct
-                                    STATE["percent"] = pct
-                                    STATE["task_label"] = f"Downloading: {pct:.1f}% ({dl//(1024*1024)}/{total//(1024*1024)} MB)"
-                                    asyncio.run_coroutine_threadsafe(
-                                        broadcast({"type": "progress", "percent": pct, "label": STATE["task_label"]}),
-                                        loop
-                                    )
-                r.close()
-                return file_path
-            finally:
-                session.close()
-
-        loop = asyncio.get_running_loop()
-        return await asyncio.to_thread(req_download_fallback)
-    except Exception as e:
-        add_log(f"❌ Download failed: {e}", True)
+    async def attempt_direct():
+        try:
+            add_log("Attempting direct stream download...")
+            res = await asyncio.to_thread(_direct_download_once, url, output_dir, loop, None, 60)
+            if res and os.path.exists(res): return res
+        except Exception:
+            pass
         return None
+
+    if _is_known_video_page(url):
+        # Video pages: the direct attempt only fetches an HTML page, so the
+        # extractor goes first, then the page-stream fallback, and direct
+        # download is the last resort.
+        add_log("Video page detected - using yt-dlp extractor first...")
+        res = await _attempt_ytdlp(url, output_dir)
+        if res: return res
+        res = await _attempt_page_streams(url, output_dir)
+        if res: return res
+        res = await attempt_direct()
+        if res: return res
+    elif _is_direct_file_url(url):
+        res = await attempt_direct()
+        if res: return res
+        res = await _attempt_ytdlp(url, output_dir)
+        if res: return res
+    else:
+        res = await attempt_direct()
+        if res: return res
+        add_log("Switching to yt-dlp extractor...")
+        res = await _attempt_ytdlp(url, output_dir)
+        if res: return res
+        res = await _attempt_page_streams(url, output_dir)
+        if res: return res
+        res = await attempt_direct()
+        if res: return res
+
+    add_log("Download failed: no method could fetch this link. For Pornhub/xHamster this usually means the site blocked the runner IP, an age/region gate, or a broken upstream extractor.", True)
+    return None
 
 def process_large_file(file_path, max_size_bytes=2000*1024*1024):
     file_size = os.path.getsize(file_path)
@@ -838,118 +1044,192 @@ def process_large_file(file_path, max_size_bytes=2000*1024*1024):
 # ----------------- Background Worker -----------------
 
 async def background_worker(api_id, api_hash, bot_token, chat_id, urls, auto_shutdown, upload_mode, video_quality, audio_quality):
+    """Pipeline worker: a producer task downloads + converts the next files in
+    the background while the main task uploads the finished ones to Telegram,
+    so the three stages overlap instead of running strictly one-by-one."""
     global CANCEL_REQUESTED
     CANCEL_REQUESTED = False
     STATE["is_running"] = True
     STATE["total_urls"] = len(urls)
+    STATE["percent"] = 0.0
+    STATE["task_label"] = "Status: Running (pipeline)"
+    STATE["stages"] = {
+        "download": {"percent": 0.0, "label": "Download/Convert: Idle"},
+        "upload": {"percent": 0.0, "label": "Upload: Idle"},
+    }
     await broadcast({"type": "status_change", "is_running": True})
 
+    prepared_queue = asyncio.Queue(maxsize=2)
+
+    async def put_prepared(item):
+        """Queue a prepared item; bail out (and clean it) if cancelled."""
+        while True:
+            if CANCEL_REQUESTED and item is not None:
+                if item and item.get("download_dir") and os.path.exists(item["download_dir"]):
+                    shutil.rmtree(item["download_dir"], ignore_errors=True)
+                return False
+            try:
+                await asyncio.wait_for(prepared_queue.put(item), timeout=0.5)
+                return True
+            except asyncio.TimeoutError:
+                continue
+
+    async def prepare_item(idx, url):
+        download_dir = f"temp_task_{idx}"
+        os.makedirs(download_dir, exist_ok=True)
+        try:
+            add_log(f"\n==========================================")
+            add_log(f"Preparing ({idx}/{len(urls)}): {url}")
+            add_log(f"==========================================")
+            raw_file = await download_file_with_progress(url, output_dir=download_dir)
+            if CANCEL_REQUESTED:
+                return {"idx": idx, "url": url, "error": "cancelled", "download_dir": download_dir}
+            if not raw_file or not os.path.exists(raw_file):
+                return {"idx": idx, "url": url, "error": "download", "download_dir": download_dir}
+
+            if is_media_file(raw_file):
+                if upload_mode == "audio":
+                    raw_file = await convert_to_mp3(raw_file, audio_quality)
+                elif upload_mode == "video" and video_quality != "original":
+                    raw_file = await convert_video_resolution(raw_file, video_quality)
+            if CANCEL_REQUESTED:
+                return {"idx": idx, "url": url, "error": "cancelled", "download_dir": download_dir}
+
+            raw_size_mb = os.path.getsize(raw_file) / (1024 * 1024)
+            add_log(f"File Ready: {os.path.basename(raw_file)} ({raw_size_mb:.2f} MB)")
+
+            await asyncio.to_thread(modify_file_metadata, raw_file)
+            files_to_upload, mode = await asyncio.to_thread(process_large_file, raw_file)
+            await set_progress("download", 100.0, f"Prepared ({idx}/{len(urls)}): {os.path.basename(raw_file)}")
+            return {
+                "idx": idx, "url": url, "error": None,
+                "download_dir": download_dir,
+                "files_to_upload": files_to_upload, "mode": mode,
+            }
+        except Exception as ex:
+            add_log(f"Task stopped/failed while preparing: {str(ex)}", is_error=True)
+            return {"idx": idx, "url": url, "error": "exception", "download_dir": download_dir}
+
+    async def producer():
+        try:
+            for idx, url in enumerate(urls, 1):
+                if CANCEL_REQUESTED:
+                    break
+                if idx > 1:
+                    add_log("Cooldown delay (3s)...")
+                    await asyncio.sleep(3)
+                if CANCEL_REQUESTED:
+                    break
+                item = await prepare_item(idx, url)
+                if not await put_prepared(item):
+                    break
+        finally:
+            await put_prepared(None)
+
+    async def upload_item(app_tg, item):
+        files_to_upload = item["files_to_upload"]
+        mode = item["mode"]
+        for p_idx, f_path in enumerate(files_to_upload, 1):
+            if CANCEL_REQUESTED: break
+            p_size_mb = os.path.getsize(f_path) / (1024 * 1024)
+            fname = os.path.basename(f_path)
+            add_log(f"Uploading ({p_idx}/{len(files_to_upload)}): {fname}")
+
+            last_pct = [0]
+            async def progress_cb(current, total):
+                if CANCEL_REQUESTED: raise Exception("Cancelled by user")
+                pct = (current / total) * 100 if total else 0
+                if pct - last_pct[0] >= 2 or pct >= 100:
+                    last_pct[0] = pct
+                    await set_progress(
+                        "upload", pct,
+                        f"Uploading ({p_idx}/{len(files_to_upload)}): {pct:.1f}% ({current//(1024*1024)}/{total//(1024*1024)} MB)")
+
+            caption = f"<b>File:</b> <code>{fname}</code>\n<b>Size:</b> {p_size_mb:.2f} MB"
+            if mode != "SINGLE": caption += f"\n<b>Part:</b> {p_idx}/{len(files_to_upload)}"
+
+            ext = os.path.splitext(f_path)[1].lower()
+            if upload_mode == "audio" or ext == ".mp3":
+                await app_tg.send_audio(
+                    chat_id=chat_id, audio=f_path, caption=caption,
+                    title=os.path.splitext(fname)[0], progress=progress_cb
+                )
+            elif ext in ['.mp4', '.mkv', '.webm', '.mov', '.avi']:
+                duration, width, height, thumb = get_video_metadata(f_path)
+                await app_tg.send_video(
+                    chat_id=chat_id, video=f_path, caption=caption,
+                    duration=duration, width=width, height=height, thumb=thumb,
+                    supports_streaming=True, progress=progress_cb
+                )
+                if thumb and os.path.exists(thumb): os.remove(thumb)
+            else:
+                await app_tg.send_document(chat_id=chat_id, document=f_path, caption=caption, progress=progress_cb)
+
+            add_log(f"Upload completed: {fname}")
+
+    app_tg = None
+    producer_task = asyncio.create_task(producer())
     try:
         from pyrogram import Client
         app_tg = Client("web_uploader_session", api_id=int(api_id), api_hash=api_hash, bot_token=bot_token, in_memory=True)
         await app_tg.start()
-        
-        for idx, url in enumerate(urls, 1):
+
+        finished = 0
+        while finished < len(urls):
+            item = await prepared_queue.get()
+            if item is None:
+                break
+            finished += 1
+            STATE["current_url_index"] = item["idx"]
+            if item.get("error"):
+                if item["error"] == "download":
+                    add_log("Failed to download file!", True)
+                if item.get("download_dir") and os.path.exists(item["download_dir"]):
+                    shutil.rmtree(item["download_dir"], ignore_errors=True)
+                if CANCEL_REQUESTED:
+                    break
+                continue
+            try:
+                await upload_item(app_tg, item)
+            except Exception as ex:
+                add_log(f"Upload failed: {str(ex)}", is_error=True)
+            finally:
+                if os.path.exists(item["download_dir"]):
+                    shutil.rmtree(item["download_dir"], ignore_errors=True)
+                    add_log("Cleaned local storage.")
             if CANCEL_REQUESTED:
-                add_log("🛑 Process cancelled by user!", True)
                 break
 
-            STATE["current_url_index"] = idx
-            add_log(f"\n==========================================")
-            add_log(f"🔄 Processing ({idx}/{len(urls)}): {url}")
-            add_log(f"==========================================")
-            
-            if idx > 1:
-                add_log("⏳ Cooldown delay (3s)...")
-                await asyncio.sleep(3)
-
-            download_dir = f"temp_task_{idx}"
-            os.makedirs(download_dir, exist_ok=True)
-            
-            try:
-                raw_file = await download_file_with_progress(url, output_dir=download_dir)
-                if CANCEL_REQUESTED: break
-
-                if raw_file and os.path.exists(raw_file):
-                    if is_media_file(raw_file):
-                        if upload_mode == "audio":
-                            raw_file = await convert_to_mp3(raw_file, audio_quality)
-                        elif upload_mode == "video" and video_quality != "original":
-                            raw_file = await convert_video_resolution(raw_file, video_quality)
-
-                    if CANCEL_REQUESTED: break
-
-                    raw_size_mb = os.path.getsize(raw_file) / (1024 * 1024)
-                    add_log(f"📦 File Ready: {os.path.basename(raw_file)} ({raw_size_mb:.2f} MB)")
-                    
-                    modify_file_metadata(raw_file)
-                    files_to_upload, mode = process_large_file(raw_file)
-                    
-                    for p_idx, f_path in enumerate(files_to_upload, 1):
-                        if CANCEL_REQUESTED: break
-
-                        p_size_mb = os.path.getsize(f_path) / (1024 * 1024)
-                        fname = os.path.basename(f_path)
-                        add_log(f"📤 Uploading ({p_idx}/{len(files_to_upload)}): {fname}")
-                        
-                        last_pct = 0
-                        async def progress_cb(current, total):
-                            nonlocal last_pct
-                            if CANCEL_REQUESTED: raise Exception("Cancelled by user")
-                            pct = (current / total) * 100
-                            if pct - last_pct >= 2 or pct >= 100:
-                                last_pct = pct
-                                STATE["percent"] = pct
-                                STATE["task_label"] = f"Uploading ({p_idx}/{len(files_to_upload)}): {pct:.1f}% ({current//(1024*1024)}/{total//(1024*1024)} MB)"
-                                await broadcast({"type": "progress", "percent": pct, "label": STATE["task_label"]})
-
-                        caption = f"<b>File:</b> <code>{fname}</code>\n<b>Size:</b> {p_size_mb:.2f} MB"
-                        if mode != "SINGLE": caption += f"\n<b>Part:</b> {p_idx}/{len(files_to_upload)}"
-
-                        ext = os.path.splitext(f_path)[1].lower()
-
-                        if upload_mode == "audio" or ext == ".mp3":
-                            await app_tg.send_audio(
-                                chat_id=chat_id, audio=f_path, caption=caption,
-                                title=os.path.splitext(fname)[0], progress=progress_cb
-                            )
-                        elif ext in ['.mp4', '.mkv', '.webm', '.mov', '.avi']:
-                            duration, width, height, thumb = get_video_metadata(f_path)
-                            await app_tg.send_video(
-                                chat_id=chat_id, video=f_path, caption=caption,
-                                duration=duration, width=width, height=height, thumb=thumb,
-                                supports_streaming=True, progress=progress_cb
-                            )
-                            if thumb and os.path.exists(thumb): os.remove(thumb)
-                        else:
-                            await app_tg.send_document(chat_id=chat_id, document=f_path, caption=caption, progress=progress_cb)
-
-                        add_log(f"✅ Upload completed: {fname}")
-                else:
-                    add_log("❌ Failed to download file!", True)
-
-            except Exception as ex:
-                add_log(f"❌ Task stopped/failed: {str(ex)}", is_error=True)
-            finally:
-                if os.path.exists(download_dir):
-                    shutil.rmtree(download_dir)
-                    add_log("🧹 Cleaned local storage.")
-
-        await app_tg.stop()
         if not CANCEL_REQUESTED:
-            add_log("🎉 All URLs processed and uploaded successfully!")
-
+            add_log("All URLs processed and uploaded successfully!")
     except Exception as e:
-        add_log(f"❌ System error: {str(e)}", is_error=True)
+        add_log(f"System error: {str(e)}", is_error=True)
     finally:
+        # Let the producer wind down (it checks the cancel flag inside every
+        # stage), then clean anything still waiting in the queue.
+        try:
+            await asyncio.wait_for(producer_task, timeout=3600)
+        except Exception:
+            producer_task.cancel()
+        while not prepared_queue.empty():
+            try:
+                leftover = prepared_queue.get_nowait()
+            except asyncio.QueueEmpty:
+                break
+            if leftover and leftover.get("download_dir") and os.path.exists(leftover["download_dir"]):
+                shutil.rmtree(leftover["download_dir"], ignore_errors=True)
+        if app_tg is not None:
+            try: await app_tg.stop()
+            except Exception: pass
         STATE["is_running"] = False
         STATE["percent"] = 100.0 if not CANCEL_REQUESTED else 0.0
         STATE["task_label"] = "Cancelled" if CANCEL_REQUESTED else "Completed"
-        CANCEL_REQUESTED = False
+        was_cancelled = CANCEL_REQUESTED
+        globals()["CANCEL_REQUESTED"] = False
         await broadcast({"type": "status_change", "is_running": False})
 
-        if auto_shutdown and not CANCEL_REQUESTED:
-            add_log("🛑 Auto-shutdown triggered: Workflow stopping in 10s...")
+        if auto_shutdown and not was_cancelled:
+            add_log("Auto-shutdown triggered: Workflow stopping in 10s...")
             for _ in range(10): await asyncio.sleep(1)
             os._exit(0)
 
