@@ -755,7 +755,8 @@ async def convert_to_mp3(file_path, audio_quality="320k"):
     elif _br <= 40:
         cmd += ["-ar", "24000"]
     cmd.append(out_mp3)
-    
+
+    await set_progress("download", 0.0, f"Converting Audio ({audio_quality}): starting...")
     success = await run_ffmpeg_with_live_progress_async(cmd, total_dur, f"Converting Audio ({audio_quality})")
     if success and os.path.exists(out_mp3) and os.path.getsize(out_mp3) > 1000:
         if file_path != out_mp3 and os.path.exists(file_path):
@@ -801,6 +802,7 @@ async def convert_video_resolution(file_path, target_height):
         out_res
     ]
     
+    await set_progress("download", 0.0, f"Transcoding ({target_h}p): starting...")
     success = await run_ffmpeg_with_live_progress_async(cmd, total_dur, f"Transcoding ({target_h}p)")
     if success and os.path.exists(out_res) and os.path.getsize(out_res) > 1000:
         if os.path.exists(file_path) and file_path != out_res:
@@ -1006,8 +1008,12 @@ def _ytdlp_download_once(url, output_dir, loop, use_impersonate, player_clients=
     """Blocking yt-dlp download (runs in a thread). Returns path or None."""
     import yt_dlp
     import time as _time
-    last_p = [0.0]
-    last_t = [0.0]
+    # Progress state is tracked PER FILE: yt-dlp downloads split formats
+    # (e.g. video + audio) as separate files, each restarting its byte
+    # counters at 0. A single shared "last percent" made the bar pin at
+    # 100% when the first file finished and then swallow every update of
+    # the remaining files.
+    sess = {"fname": None, "shown": 0.0, "t": 0.0, "files": 0}
 
     def _fmt_speed(d):
         sp = d.get('speed')
@@ -1018,39 +1024,52 @@ def _ytdlp_download_once(url, output_dir, loop, use_impersonate, player_clients=
     def my_hook(d):
         if CANCEL_REQUESTED: raise Exception("Cancelled")
         st = d.get('status')
+        fname = d.get('filename') or d.get('tmpfilename')
+        if fname != sess["fname"]:
+            sess["fname"] = fname
+            sess["shown"] = 0.0
+            sess["t"] = 0.0
+            if fname:
+                sess["files"] += 1
         if st == 'finished':
             update_stage_threadsafe("download", 100.0, "Download complete - processing...", loop)
             return
         if st != 'downloading':
             return
-        # Compute the percent from raw byte counts: the pre-formatted
-        # percent string is missing or unparseable for several download
-        # types (chunked HTTP, some HLS/DASH), which used to leave the
-        # bar frozen at 0% for the whole download.
+        # Percent from raw byte counts (the pre-formatted percent string
+        # is missing or unparseable for chunked and some fragmented
+        # downloads). For fragmented downloads the total is only a rough
+        # estimate that swings wildly, so the fragment count provides a
+        # floor, and the displayed value never moves backwards within
+        # one file — the bar stays smooth instead of jittering or
+        # freezing.
         total = d.get('total_bytes') or d.get('total_bytes_estimate')
         dl = d.get('downloaded_bytes') or 0
         p = None
         frag_note = ""
         if total:
             p = (dl / total) * 100.0
-        elif d.get('fragment_count'):
+        if d.get('fragment_count'):
             fi = d.get('fragment_index') or 0
             fc = d.get('fragment_count')
-            p = (fi / fc) * 100.0
-            frag_note = f" (part {fi}/{fc})"
-        else:
+            frag_note = f" (part {fi + 1}/{fc})"
+            fp = (fi / fc) * 100.0
+            p = fp if p is None else max(p, fp)
+        if p is None:
             p_str = re.sub(r'\x1b\[[0-9;]*m', '', str(d.get('_percent_str', ''))).replace('%', '').strip()
             try: p = float(p_str)
             except Exception: p = None
         if p is None:
             return
+        p = min(100.0, max(p, sess["shown"]))
         now = _time.monotonic()
-        if p - last_p[0] >= 1 or p >= 100 or (now - last_t[0] >= 1.0 and p > last_p[0]):
-            last_p[0] = p
-            last_t[0] = now
+        if p - sess["shown"] >= 1 or p >= 100 or now - sess["t"] >= 1.5:
+            sess["shown"] = p
+            sess["t"] = now
+            file_note = f" (file {sess['files']})" if sess["files"] > 1 else ""
             update_stage_threadsafe(
                 "download", p,
-                f"Downloading: {p:.1f}% | Speed: {_fmt_speed(d)}{frag_note}", loop)
+                f"Downloading{file_note}: {p:.1f}% | Speed: {_fmt_speed(d)}{frag_note}", loop)
 
     def my_pp_hook(d):
         if d.get('status') in ('started', 'processing'):
