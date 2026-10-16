@@ -255,6 +255,11 @@ HTML_UI = """
             <div class="form-group">
                 <label>Cookies.txt content (optional — for sites that need sign-in or age confirmation in a browser first)</label>
                 <textarea id="cookies_text" rows="3" placeholder="Paste Netscape-format cookies.txt content here. It is used only for this run and is never saved."></textarea>
+                <div style="margin-top:6px;">
+                    <span style="font-size:13px;">...or upload the file instead:</span>
+                    <input type="file" id="cookies_file" accept=".txt,text/plain" onchange="loadCookiesFile(this)">
+                    <span id="cookies_file_name" style="font-size:12px; opacity:0.8;"></span>
+                </div>
             </div>
 
             <div class="checkbox-container">
@@ -430,6 +435,17 @@ HTML_UI = """
                 }
             };
             ws.onclose = () => setTimeout(connectWS, 2000);
+        }
+
+        function loadCookiesFile(input) {
+            const f = input.files && input.files[0];
+            if (!f) return;
+            const reader = new FileReader();
+            reader.onload = () => {
+                document.getElementById('cookies_text').value = String(reader.result || '');
+                document.getElementById('cookies_file_name').textContent = 'Loaded: ' + f.name + ' (used only for this run)';
+            };
+            reader.readAsText(f);
         }
 
         function startProcess() {
@@ -921,17 +937,23 @@ async def _ensure_latest_ytdlp():
         return
     _YTDLP_UPDATE_TRIED = True
     try:
-        add_log("Updating yt-dlp to the latest nightly build (extractor fixes)...")
-        def _upgrade():
+        add_log("Updating yt-dlp (extractor fixes)...")
+        def _pip(pkgs):
             return subprocess.run(
-                [sys.executable, "-m", "pip", "install", "-q", "-U", "yt-dlp-nightly-builds"],
+                [sys.executable, "-m", "pip", "install", "-q", "-U"] + pkgs,
                 capture_output=True, text=True, timeout=240)
-        res = await asyncio.to_thread(_upgrade)
+        res = await asyncio.to_thread(_pip, ["yt-dlp-nightly-builds"])
         if res.returncode == 0:
-            add_log("yt-dlp updated to nightly.")
+            add_log("yt-dlp updated to the latest nightly build.")
+            return
+        # The nightly package is not served by every pip index (the Actions
+        # runner's index does not carry it); fall back to the latest stable
+        # release so the update still happens, without alarm in the log.
+        res2 = await asyncio.to_thread(_pip, ["yt-dlp[default]"])
+        if res2.returncode == 0:
+            add_log("yt-dlp updated to the latest stable release.")
         else:
-            tail = " ".join(((res.stderr or "") + " " + (res.stdout or "")).split())[-220:]
-            add_log(f"yt-dlp nightly update failed; continuing with the installed version. pip said: {tail}")
+            add_log("yt-dlp could not be updated in this environment; continuing with the installed version.")
     except Exception as e:
         add_log(f"yt-dlp update skipped: {str(e)[:160]}")
 
@@ -1082,6 +1104,7 @@ async def _attempt_ytdlp(url, output_dir):
         try:
             res = await asyncio.to_thread(_ytdlp_download_once, url, output_dir, loop, use_imp, clients, fmt)
             if res and os.path.exists(res):
+                add_log(f"yt-dlp succeeded ({label}).")
                 return res
         except Exception as e:
             last_err = e
