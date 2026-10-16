@@ -843,7 +843,32 @@ def _ytdlp_download_once(url, output_dir, loop, use_impersonate):
             return merged
         return _pick_new_file(output_dir, before)
 
+_YTDLP_UPDATE_TRIED = False
+
+async def _ensure_latest_ytdlp():
+    """One-time per run: upgrade yt-dlp to the nightly build, which carries
+    the newest extractor fixes (the workflow file itself cannot be updated
+    by the GitHub App, so this happens at runtime instead)."""
+    global _YTDLP_UPDATE_TRIED
+    if _YTDLP_UPDATE_TRIED:
+        return
+    _YTDLP_UPDATE_TRIED = True
+    try:
+        add_log("Updating yt-dlp to the latest nightly build (extractor fixes)...")
+        def _upgrade():
+            return subprocess.run(
+                [sys.executable, "-m", "pip", "install", "-q", "-U", "yt-dlp-nightly-builds"],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=240)
+        res = await asyncio.to_thread(_upgrade)
+        if res.returncode == 0:
+            add_log("yt-dlp updated to nightly.")
+        else:
+            add_log("yt-dlp nightly update failed; continuing with the installed version.")
+    except Exception as e:
+        add_log(f"yt-dlp update skipped: {str(e)[:160]}")
+
 async def _attempt_ytdlp(url, output_dir):
+    await _ensure_latest_ytdlp()
     loop = asyncio.get_running_loop()
     # Bot-protected streaming sites work better WITH browser impersonation;
     # sites that already work (e.g. XNXX) keep the plain attempt first.
