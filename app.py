@@ -253,6 +253,7 @@ HTML_UI = """
                         <option value="original">📦 Original File (No Conversion / Fast)</option>
                         <option value="video">🎥 Convert Video (Resolution Scaling)</option>
                         <option value="audio">🎵 Convert Audio (Extract to MP3)</option>
+                        <option value="yt_audio">🎵 YouTube Audio Only (No Conversion — .m4a/.webm)</option>
                     </select>
                 </div>
                 <div class="col form-group hidden" id="video_quality_group">
@@ -1284,7 +1285,7 @@ def _probe_youtube_formats_blocking(url, clients):
     sample = ", ".join(f"{f.get('format_id')}/{f.get('ext')}/{f.get('height') or '?'}p" for f in fmts[:6])
     return f"client={'+'.join(clients)}: formats={len(fmts)} (video+audio={va}, video-only={vo}, audio-only={ao}) sample: {sample}"
 
-async def _attempt_ytdlp(url, output_dir):
+async def _attempt_ytdlp(url, output_dir, yt_audio_only=False):
     await set_progress("download", 0.0, "Preparing downloader...")
     await _ensure_latest_ytdlp()
     loop = asyncio.get_running_loop()
@@ -1297,7 +1298,9 @@ async def _attempt_ytdlp(url, output_dir):
         # be reloaded", so walk a ladder of other player clients. The
         # format selector ends with a catch-all so any returned format at
         # all can still be downloaded.
-        yt_fmt = "bestvideo*+bestaudio/best/best*"
+        yt_fmt = "bestaudio" if yt_audio_only else "bestvideo*+bestaudio/best/best*"
+        if yt_audio_only:
+            add_log("YouTube Audio Only: downloading the audio stream only, no conversion.")
         attempts = [
             (False, ["android_vr"], yt_fmt),
             (False, ["android"], yt_fmt),
@@ -1451,7 +1454,7 @@ async def _watch_download_size(size_fn, label_prefix):
             await set_progress("download", cur, f"{label_prefix}: {mb:.1f} MB downloaded...")
         await asyncio.sleep(1.0)
 
-async def download_file_with_progress(url, output_dir="downloads"):
+async def download_file_with_progress(url, output_dir="downloads", yt_audio_only=False):
     global CANCEL_REQUESTED, LAST_DOWNLOAD_ERROR
     LAST_DOWNLOAD_ERROR = ""
     os.makedirs(output_dir, exist_ok=True)
@@ -1518,7 +1521,7 @@ async def download_file_with_progress(url, output_dir="downloads"):
         # extractor goes first, then the page-stream fallback, and direct
         # download is the last resort.
         add_log("Video page detected - using yt-dlp extractor first...")
-        res = await _attempt_ytdlp(url, output_dir)
+        res = await _attempt_ytdlp(url, output_dir, yt_audio_only=yt_audio_only)
         if res: return res
         res = await _attempt_page_streams(url, output_dir)
         if res: return res
@@ -1527,13 +1530,13 @@ async def download_file_with_progress(url, output_dir="downloads"):
     elif _is_direct_file_url(url):
         res = await attempt_direct()
         if res: return res
-        res = await _attempt_ytdlp(url, output_dir)
+        res = await _attempt_ytdlp(url, output_dir, yt_audio_only=yt_audio_only)
         if res: return res
     else:
         res = await attempt_direct()
         if res: return res
         add_log("Switching to yt-dlp extractor...")
-        res = await _attempt_ytdlp(url, output_dir)
+        res = await _attempt_ytdlp(url, output_dir, yt_audio_only=yt_audio_only)
         if res: return res
         res = await _attempt_page_streams(url, output_dir)
         if res: return res
@@ -1656,7 +1659,11 @@ async def background_worker(api_id, api_hash, bot_token, chat_id, urls, auto_shu
             add_log(f"Preparing ({idx}/{len(urls)}): {url}")
             add_log(f"==========================================")
             await set_progress("download", 0.0, f"Starting download ({idx}/{len(urls)})...")
-            raw_file = await download_file_with_progress(url, output_dir=download_dir)
+            _is_yt_link = "youtube.com" in url.lower() or "youtu.be" in url.lower()
+            if upload_mode == "yt_audio" and not _is_yt_link:
+                add_log("❌ YouTube Audio Only mode works only for YouTube links — skipping this link.", True)
+                return {"idx": idx, "url": url, "error": "not_youtube", "download_dir": download_dir}
+            raw_file = await download_file_with_progress(url, output_dir=download_dir, yt_audio_only=(upload_mode == "yt_audio"))
             if CANCEL_REQUESTED:
                 return {"idx": idx, "url": url, "error": "cancelled", "download_dir": download_dir}
             if not raw_file or not os.path.exists(raw_file):
@@ -1729,7 +1736,7 @@ async def background_worker(api_id, api_hash, bot_token, chat_id, urls, auto_shu
             if mode != "SINGLE": caption += f"\n<b>Part:</b> {p_idx}/{len(files_to_upload)}"
 
             ext = os.path.splitext(f_path)[1].lower()
-            if upload_mode == "audio" or ext == ".mp3":
+            if upload_mode in ("audio", "yt_audio") or ext == ".mp3":
                 await app_tg.send_audio(
                     chat_id=chat_id, audio=f_path, caption=caption,
                     title=os.path.splitext(fname)[0], progress=progress_cb
