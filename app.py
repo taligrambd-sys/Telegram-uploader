@@ -1261,6 +1261,21 @@ async def _youtube_runtime_impl():
     except Exception as e:
         add_log(f"YouTube runtime setup skipped: {str(e)[:140]}")
 
+def _downloaded_video_height_blocking(file_path):
+    """ffprobe height only, for the YouTube quality guard. Returns 0 when
+    the height cannot be read (never the 720 default get_video_metadata
+    uses), so an unreadable file is never mistaken for HD."""
+    try:
+        res = subprocess.run(
+            ["ffprobe", "-v", "error", "-select_streams", "v:0",
+             "-show_entries", "stream=height", "-of", "csv=p=0", file_path],
+            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=30)
+        v = (res.stdout or "").strip().splitlines()
+        return int(v[0]) if v and v[0].strip().isdigit() else 0
+    except Exception:
+        return 0
+
+
 def _probe_youtube_formats_blocking(url, clients):
     """Info-only probe used after a failed YouTube download: reports how
     many formats YouTube actually returned for one player client."""
@@ -1282,8 +1297,9 @@ def _probe_youtube_formats_blocking(url, clients):
     va = sum(1 for f in fmts if has(f, 'vcodec') and has(f, 'acodec'))
     vo = sum(1 for f in fmts if has(f, 'vcodec') and not has(f, 'acodec'))
     ao = sum(1 for f in fmts if has(f, 'acodec') and not has(f, 'vcodec'))
+    max_h = max((f.get('height') or 0 for f in fmts), default=0)
     sample = ", ".join(f"{f.get('format_id')}/{f.get('ext')}/{f.get('height') or '?'}p" for f in fmts[:6])
-    return f"client={'+'.join(clients)}: formats={len(fmts)} (video+audio={va}, video-only={vo}, audio-only={ao}) sample: {sample}"
+    return f"client={'+'.join(clients)}: formats={len(fmts)} (video+audio={va}, video-only={vo}, audio-only={ao}, max_height={max_h}p) sample: {sample}"
 
 async def _attempt_ytdlp(url, output_dir, yt_audio_only=False):
     await set_progress("download", 0.0, "Preparing downloader...")
@@ -1301,19 +1317,39 @@ async def _attempt_ytdlp(url, output_dir, yt_audio_only=False):
         yt_fmt = "bestaudio" if yt_audio_only else "bestvideo*+bestaudio/best/best*"
         if yt_audio_only:
             add_log("YouTube Audio Only: downloading the audio stream only, no conversion.")
-        attempts = [
-            (False, ["android_vr"], yt_fmt),
-            (False, ["android"], yt_fmt),
-            (False, ["ios"], yt_fmt),
-            (False, ["web_safari"], yt_fmt),
-            (False, ["mweb"], yt_fmt),
-            (False, ["web_creator"], yt_fmt),
-            (True, ["web"], yt_fmt),
-        ]
-        # The client that worked last time goes first - re-walking the
-        # whole ladder for every link was a major slowdown in multi-link
-        # runs (each failing attempt is a full extraction round-trip).
-        if _YT_GOOD_ATTEMPT is not None:
+            attempts = [
+                (False, ["android_vr"], yt_fmt),
+                (False, ["android"], yt_fmt),
+                (False, ["ios"], yt_fmt),
+                (False, ["web_safari"], yt_fmt),
+                (False, ["mweb"], yt_fmt),
+                (False, ["web_creator"], yt_fmt),
+                (True, ["web"], yt_fmt),
+            ]
+        else:
+            # VIDEO: high-resolution clients first. android_vr used to go
+            # first, but YouTube now often answers it with SABR-only
+            # streams (only the 360p pre-muxed format), and the tool then
+            # remembered android_vr as the "good" client, locking every
+            # later link to ~360p. tv_downgraded / web_embedded / mweb
+            # return the full DASH range (up to 1080p/4K); android_vr is
+            # kept only as the last fallback.
+            attempts = [
+                (False, ["tv_downgraded"], yt_fmt),
+                (False, ["web_embedded"], yt_fmt),
+                (False, ["mweb"], yt_fmt),
+                (False, ["web_creator"], yt_fmt),
+                (False, ["visionos"], yt_fmt),
+                (False, ["ios"], yt_fmt),
+                (False, ["android"], yt_fmt),
+                (False, ["web_safari"], yt_fmt),
+                (True, ["web"], yt_fmt),
+                (False, ["android_vr"], yt_fmt),
+            ]
+        # The client that worked last time goes first - but ONLY for
+        # audio. For video, remembering a client is exactly what locked
+        # in 360p: a low-res success is not a "good" client.
+        if yt_audio_only and _YT_GOOD_ATTEMPT is not None:
             attempts.sort(key=lambda a: 0 if (a[0], a[1]) == _YT_GOOD_ATTEMPT else 1)
         add_log("YouTube link: trying several player clients until one works...")
     elif _is_known_video_page(url):
@@ -1324,6 +1360,8 @@ async def _attempt_ytdlp(url, output_dir, yt_audio_only=False):
         attempts = [(False, None, None), (True, None, None)]
     await set_progress("download", 0.0, "Contacting site / extracting info...")
     last_err = None
+    best_res, best_height, best_label = None, 0, ""
+    low_res_tries = 0  # cap: don't re-download a whole video 10x if YouTube is SABR-only everywhere
     for att_i, (use_imp, clients, fmt) in enumerate(attempts):
         if CANCEL_REQUESTED: return None
         label = f"client={'+'.join(clients) if clients else 'default'}, impersonate={'on' if use_imp else 'off'}"
@@ -1332,20 +1370,46 @@ async def _attempt_ytdlp(url, output_dir, yt_audio_only=False):
                 _ytdlp_download_once, url, output_dir, loop, use_imp, clients, fmt,
                 att_i < len(attempts) - 1)
             if res and os.path.exists(res):
-                if is_youtube:
+                if is_youtube and yt_audio_only:
                     globals()["_YT_GOOD_ATTEMPT"] = (use_imp, clients)
+                    add_log(f"yt-dlp succeeded ({label}).")
+                    return res
+                if is_youtube and not yt_audio_only:
+                    h = await asyncio.to_thread(_downloaded_video_height_blocking, res)
+                    add_log(f"yt-dlp succeeded ({label}) — video height {h}p.")
+                    if h == 0 or h >= 720:
+                        return res
+                    # Low-res only from this client: keep it as fallback
+                    # and try the next client for HD instead of stopping.
+                    add_log(f"Only {h}p from {label} — trying the next client for higher quality...")
+                    low_res_tries += 1
+                    if h > best_height:
+                        if best_res and os.path.exists(best_res):
+                            try: os.remove(best_res)
+                            except Exception: pass
+                        best_res, best_height, best_label = res, h, label
+                    else:
+                        try: os.remove(res)
+                        except Exception: pass
+                    if low_res_tries >= 3:
+                        add_log("Three clients gave low resolution only — keeping the best found instead of re-downloading.")
+                        break
+                    continue
                 add_log(f"yt-dlp succeeded ({label}).")
                 return res
         except Exception as e:
             last_err = e
             _note_download_error(e, overwrite=True)
             add_log(f"yt-dlp attempt ({label}) failed: {str(e)[:220]}")
+    if best_res and os.path.exists(best_res):
+        add_log(f"No client gave HD for this link — keeping the best found ({best_height}p, {best_label}).")
+        return best_res
     if last_err:
         add_log(f"yt-dlp error: {str(last_err)[:220]}")
         if is_youtube:
             # Show what YouTube actually returned, so the next fix targets
             # facts instead of guesses.
-            for probe_clients in (["android_vr"], ["web_safari"]):
+            for probe_clients in (["tv_downgraded"], ["web_embedded"]):
                 try:
                     summary = await asyncio.to_thread(_probe_youtube_formats_blocking, url, probe_clients)
                     add_log(f"Format probe: {summary}")
