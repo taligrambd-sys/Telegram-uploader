@@ -1154,13 +1154,17 @@ async def _update_ytdlp_impl():
             return subprocess.run(
                 [sys.executable, "-m", "pip", "install", "-q", "-U"] + pkgs,
                 capture_output=True, text=True, timeout=240)
-        res = await asyncio.to_thread(_pip, ["yt-dlp-nightly-builds"])
+        # NOTE: "yt-dlp-nightly-builds" is NOT a PyPI package (it is the
+        # GitHub repo for nightly binaries), so pip-installing that name
+        # always failed and the code silently fell back to stable every
+        # run -- nightly extractor fixes never arrived. The correct pip
+        # nightly is --pre "yt-dlp[default]".
+        res = await asyncio.to_thread(_pip, ["--pre", "yt-dlp[default]"])
         if res.returncode == 0:
             add_log("yt-dlp updated to the latest nightly build.")
             return
-        # The nightly package is not served by every pip index (the Actions
-        # runner's index does not carry it); fall back to the latest stable
-        # release so the update still happens, without alarm in the log.
+        # Fall back to the latest stable release so the update still
+        # happens, without alarm in the log.
         res2 = await asyncio.to_thread(_pip, ["yt-dlp[default]"])
         if res2.returncode == 0:
             add_log("yt-dlp updated to the latest stable release.")
@@ -1215,13 +1219,25 @@ def _yt_runtime_setup_blocking(run=None, download=None):
     except Exception as e:
         lines.append(f"Plugin install skipped: {str(e)[:100]}")
     try:
-        root = os.path.join(os.path.expanduser("~"), "bgutil-ytdlp-pot-provider")
+        # Drop the stale 1.3.1 clone if it is still around: yt-dlp's PO
+        # plugin auto-discovers ~/bgutil-ytdlp-pot-provider, so a leftover
+        # old server would be used even after the pin moved on.
+        _old_root = os.path.join(os.path.expanduser("~"), "bgutil-ytdlp-pot-provider")
+        if os.path.isdir(_old_root):
+            try:
+                shutil.rmtree(_old_root, ignore_errors=True)
+                lines.append("PO-token provider: removed stale bgutil 1.3.1 clone.")
+            except Exception:
+                pass
+        # bgutil 2.0.2 (2026-10-07) -- 1.3.1/1.3.2 are affected by
+        # GHSA-qpv9-8xfj-xx9m (high); 2.0.0 was the first patched release.
+        root = os.path.join(os.path.expanduser("~"), "bgutil-ytdlp-pot-provider-2.0.2")
         main_js = os.path.join(root, "server", "build", "main.js")
         if os.path.exists(main_js):
             pot_home = root
         elif shutil.which("node") and shutil.which("npm") and shutil.which("git"):
             if not os.path.isdir(root):
-                run(["git", "clone", "--depth", "1", "--branch", "1.3.1",
+                run(["git", "clone", "--depth", "1", "--branch", "2.0.2",
                      "https://github.com/Brainicism/bgutil-ytdlp-pot-provider.git", root], timeout=300)
             srv = os.path.join(root, "server")
             if os.path.isdir(srv):
@@ -1229,7 +1245,7 @@ def _yt_runtime_setup_blocking(run=None, download=None):
                 run(["npx", "tsc"], cwd=srv, timeout=600)
             if os.path.exists(main_js):
                 pot_home = root
-                lines.append("PO-token provider: server built and ready.")
+                lines.append("PO-token provider: server built and ready (bgutil 2.0.2).")
             else:
                 lines.append("PO-token provider: server build did not complete (continuing without it).")
     except Exception as e:
@@ -1314,17 +1330,23 @@ async def _attempt_ytdlp(url, output_dir, yt_audio_only=False):
         # be reloaded", so walk a ladder of other player clients. The
         # format selector ends with a catch-all so any returned format at
         # all can still be downloaded.
-        yt_fmt = "bestaudio" if yt_audio_only else "bestvideo*+bestaudio/best/best*"
+        yt_fmt = "bestaudio/best" if yt_audio_only else "bestvideo*+bestaudio/best/best*"
         if yt_audio_only:
             add_log("YouTube Audio Only: downloading the audio stream only, no conversion.")
+            # PO-token clients first: only mweb/web can use the bgutil PO
+            # token, and YouTube's datacenter-IP bot wall ("Sign in to
+            # confirm you're not a bot") rejects the token-less Android/iOS
+            # clients first. "bestaudio/best" falls back to a combined
+            # format when a client returns no audio-only format at all.
             attempts = [
-                (False, ["android_vr"], yt_fmt),
+                (False, ["mweb"], yt_fmt),
+                (True, ["web"], yt_fmt),
                 (False, ["android"], yt_fmt),
+                (False, ["android_vr"], yt_fmt),
                 (False, ["ios"], yt_fmt),
                 (False, ["web_safari"], yt_fmt),
-                (False, ["mweb"], yt_fmt),
                 (False, ["web_creator"], yt_fmt),
-                (True, ["web"], yt_fmt),
+                (False, ["tv"], yt_fmt),
             ]
         else:
             # VIDEO: high-resolution clients first. android_vr used to go
@@ -1407,6 +1429,8 @@ async def _attempt_ytdlp(url, output_dir, yt_audio_only=False):
     if last_err:
         add_log(f"yt-dlp error: {str(last_err)[:220]}")
         if is_youtube:
+            if not (USER_COOKIES_FILE and os.path.exists(USER_COOKIES_FILE)):
+                add_log("YouTube blocks datacenter IPs (GitHub Actions) without a signed-in session. If this keeps failing, paste fresh cookies in the dashboard: private window -> sign in to YouTube -> export youtube.com cookies -> close that window without using it again.")
             # Show what YouTube actually returned, so the next fix targets
             # facts instead of guesses.
             for probe_clients in (["tv_downgraded"], ["web_embedded"]):
