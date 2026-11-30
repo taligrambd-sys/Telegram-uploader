@@ -1149,7 +1149,13 @@ def _ytdlp_download_once(url, output_dir, loop, use_impersonate, player_clients=
 
     before = set(glob.glob(os.path.join(output_dir, "*")))
     ydl_opts = {
-        'outtmpl': os.path.join(output_dir, "%(title).100s.%(ext)s"),
+        # NOTE: %(title).100s was 100 CHARACTERS, but the filesystem
+        # limit is 255 BYTES -- a long Bengali title is ~3 bytes/char, so
+        # yt-dlp died with "[Errno 36] File name too long" after the
+        # client had already returned formats and started downloading.
+        # 60 chars keeps even Bengali titles under the limit; the
+        # ENAMETOOLONG retry below covers the rest (emoji etc.).
+        'outtmpl': os.path.join(output_dir, "%(title).60s.%(ext)s"),
         'progress_hooks': [my_hook],
         'postprocessor_hooks': [my_pp_hook],
         'format': fmt or 'best/bestvideo+bestaudio/bestvideo*+bestaudio',
@@ -1204,16 +1210,28 @@ def _ytdlp_download_once(url, output_dir, loop, use_impersonate, player_clients=
             if merged and os.path.exists(merged):
                 return merged
             return _pick_new_file(output_dir, before)
-    try:
-        return _run_once(ydl_opts)
-    except Exception as _e:
-        # A broken impersonation setup (e.g. curl-cffi missing the chrome
-        # target) must not waste this ladder rung: retry once plain.
-        if ydl_opts.get('impersonate') and 'impersonate' in str(_e).lower():
-            _opts2 = dict(ydl_opts)
-            _opts2.pop('impersonate', None)
-            return _run_once(_opts2)
-        raise
+    # Fallback chain for one ladder rung: a broken impersonation setup
+    # (curl-cffi missing the chrome target) retries plain, and a file
+    # name that is too long retries with the short video-ID filename.
+    # Either failure must not waste a rung whose client was working.
+    _opts = ydl_opts
+    _err = None
+    for _ in range(3):
+        try:
+            return _run_once(_opts)
+        except Exception as _e:
+            _err = _e
+            _msg = str(_e).lower()
+            if _opts.get('impersonate') and 'impersonate' in _msg:
+                _opts = dict(_opts)
+                _opts.pop('impersonate', None)
+                continue
+            if ('file name too long' in _msg or 'errno 36' in _msg) and '%(id)s' not in str(_opts.get('outtmpl')):
+                _opts = dict(_opts)
+                _opts['outtmpl'] = os.path.join(output_dir, "%(id)s.%(ext)s")
+                continue
+            raise
+    raise _err
 
 _YTDLP_UPDATE_TASK = None
 
@@ -1388,6 +1406,7 @@ def _probe_youtube_formats_blocking(url, clients):
     if POT_SERVER_HOME:
         _ea['youtubepot-bgutilscript'] = {'server_home': POT_SERVER_HOME}
     opts = {'quiet': True, 'no_warnings': True, 'skip_download': True,
+            'ignore_no_formats_error': True,
             'extractor_args': _ea, 'js_runtimes': {'deno': {}, 'node': {}}}
     if USER_COOKIES_FILE and os.path.exists(USER_COOKIES_FILE):
         opts['cookiefile'] = USER_COOKIES_FILE
