@@ -684,7 +684,7 @@ async def kill_workflow():
 
 def is_media_file(filename):
     ext = os.path.splitext(filename)[1].lower()
-    return ext in ['.mp4', '.mkv', '.avi', '.mov', '.webm', '.flac', '.mp3', '.m4a', '.wav', '.aac', '.ts']
+    return ext in ['.mp4', '.mkv', '.avi', '.mov', '.webm', '.flac', '.mp3', '.m4a', '.wav', '.aac', '.ts', '.opus', '.ogg']
 
 def extract_filename_from_url_or_headers(url, response_headers=None):
     filename = None
@@ -1834,7 +1834,15 @@ async def background_worker(api_id, api_hash, bot_token, chat_id, urls, auto_shu
             if upload_mode == "yt_audio" and not _is_yt_link:
                 add_log("❌ YouTube Audio Only mode works only for YouTube links — skipping this link.", True)
                 return {"idx": idx, "url": url, "error": "not_youtube", "download_dir": download_dir}
-            raw_file = await download_file_with_progress(url, output_dir=download_dir, yt_audio_only=(upload_mode == "yt_audio"))
+            # MP3 mode on YouTube: fetch the audio-only stream first
+            # (Opus/AAC, a few MB) and convert that to MP3 -- downloading
+            # the whole video just to strip its audio wastes GBs and time.
+            # convert_to_mp3 already handles audio-only input (ffmpeg -vn).
+            _audio_only_first = upload_mode in ("yt_audio", "audio") and _is_yt_link
+            raw_file = await download_file_with_progress(url, output_dir=download_dir, yt_audio_only=_audio_only_first)
+            if not raw_file and upload_mode == "audio" and _is_yt_link and not CANCEL_REQUESTED:
+                add_log("Audio-only download failed -- falling back to full video download for MP3...")
+                raw_file = await download_file_with_progress(url, output_dir=download_dir, yt_audio_only=False)
             if CANCEL_REQUESTED:
                 return {"idx": idx, "url": url, "error": "cancelled", "download_dir": download_dir}
             if not raw_file or not os.path.exists(raw_file):
