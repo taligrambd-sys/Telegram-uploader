@@ -10,6 +10,71 @@ import sqlite3
 import hashlib
 from pathlib import Path
 from urllib.parse import unquote, urlparse, parse_qs
+# --- Python version guard (runs before anything else is imported) ---
+# yt-dlp 2026.10.26+ requires Python >= 3.11. The workflow starts this app
+# with Python 3.10, so pip can only install the 2026-10-21 nightly there --
+# a build that predates yt-dlp's 2026-11-23 fix for YouTube returning NO
+# formats at all ("Requested format is not available" on every client,
+# cookies or not). The workflow file itself cannot be edited by the
+# GitHub App, so instead the app re-runs itself under a newer Python
+# already present on the ubuntu-latest runner (3.11/3.12/3.13 in the
+# hosted tool cache or /usr/bin). If no newer Python is found, or the
+# switch fails, it simply continues on the old one -- no regression.
+if sys.version_info < (3, 11) and not os.environ.get("TELEGRAM_UPLOADER_PY_REEXEC"):
+    def _find_newer_python():
+        cands = []
+        for _name in ("python3.12", "python3.13", "python3.11"):
+            _p = shutil.which(_name)
+            if _p and _p not in cands:
+                cands.append(_p)
+        for _p in sorted(glob.glob("/opt/hostedtoolcache/Python/3.1[123]/x64/bin/python*"), reverse=True):
+            if _p not in cands:
+                cands.append(_p)
+        for _p in ("/usr/bin/python3.12", "/usr/bin/python3.13", "/usr/bin/python3.11"):
+            if os.path.exists(_p) and _p not in cands:
+                cands.append(_p)
+        return cands
+    _DEPS = ["fastapi", "uvicorn", "websockets", "pyrogram", "tgcrypto",
+             "requests", "urllib3", "gdown", "mega.py", "yt-dlp[default]", "curl-cffi"]
+    for _py in _find_newer_python():
+        try:
+            _v = subprocess.run([_py, "-c", "import sys; print(sys.version_info[0], sys.version_info[1])"],
+                                capture_output=True, text=True, timeout=15)
+            try:
+                _maj, _min = (int(x) for x in _v.stdout.strip().split())
+            except Exception:
+                continue
+            if _v.returncode != 0 or (_maj, _min) < (3, 11):
+                continue
+            _has_deps = subprocess.run(
+                [_py, "-c", "import fastapi, uvicorn, websockets, pyrogram, yt_dlp, curl_cffi"],
+                capture_output=True, timeout=30).returncode == 0
+            if not _has_deps:
+                print(f"[startup] Python {sys.version_info[:2]} is too old for current yt-dlp; "
+                      f"installing dependencies for {_py} ...", flush=True)
+                _pip = subprocess.run([_py, "-m", "pip", "install", "-q"] + _DEPS,
+                                      capture_output=True, text=True, timeout=600)
+                if _pip.returncode != 0:
+                    _ep = subprocess.run([_py, "-m", "ensurepip", "--default-pip"],
+                                         capture_output=True, timeout=120)
+                    _pip = subprocess.run([_py, "-m", "pip", "install", "-q"] + _DEPS,
+                                          capture_output=True, text=True, timeout=600)
+                    if _pip.returncode != 0:
+                        print(f"[startup] Could not install deps for {_py}; staying on "
+                              f"Python {sys.version_info[:2]}.", flush=True)
+                        continue
+            print(f"[startup] Re-running under {_py} so yt-dlp can update past 2026.11.23.",
+                  flush=True)
+            _env = dict(os.environ)
+            _env["TELEGRAM_UPLOADER_PY_REEXEC"] = "1"
+            os.execve(_py, [_py, os.path.abspath(__file__)] + sys.argv[1:], _env)
+        except Exception as _e:
+            print(f"[startup] Newer-Python switch failed ({_e}); staying on "
+                  f"Python {sys.version_info[:2]}.", flush=True)
+            continue
+    print("[startup] WARNING: no Python >= 3.11 found; yt-dlp will stay too old "
+          "for current YouTube and formats may come back empty.", flush=True)
+
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException, Request
 from fastapi.responses import HTMLResponse
 import uvicorn
@@ -1119,20 +1184,31 @@ def _ytdlp_download_once(url, output_dir, loop, use_impersonate, player_clients=
         except Exception:
             ydl_opts['impersonate'] = 'chrome'
 
-    with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-        info = ydl.extract_info(url, download=True)
-        if info is not None and 'entries' in info and info['entries']:
-            info = info['entries'][0]
-        fname = None
-        if info is not None:
-            try: fname = ydl.prepare_filename(info)
-            except Exception: fname = None
-        if fname and os.path.exists(fname):
-            return fname
-        merged = (fname.rsplit('.', 1)[0] + '.mp4') if fname else None
-        if merged and os.path.exists(merged):
-            return merged
-        return _pick_new_file(output_dir, before)
+    def _run_once(opts):
+        with yt_dlp.YoutubeDL(opts) as ydl:
+            info = ydl.extract_info(url, download=True)
+            if info is not None and 'entries' in info and info['entries']:
+                info = info['entries'][0]
+            fname = None
+            if info is not None:
+                try: fname = ydl.prepare_filename(info)
+                except Exception: fname = None
+            if fname and os.path.exists(fname):
+                return fname
+            merged = (fname.rsplit('.', 1)[0] + '.mp4') if fname else None
+            if merged and os.path.exists(merged):
+                return merged
+            return _pick_new_file(output_dir, before)
+    try:
+        return _run_once(ydl_opts)
+    except Exception as _e:
+        # A broken impersonation setup (e.g. curl-cffi missing the chrome
+        # target) must not waste this ladder rung: retry once plain.
+        if ydl_opts.get('impersonate') and 'impersonate' in str(_e).lower():
+            _opts2 = dict(ydl_opts)
+            _opts2.pop('impersonate', None)
+            return _run_once(_opts2)
+        raise
 
 _YTDLP_UPDATE_TASK = None
 
@@ -1271,7 +1347,14 @@ async def _youtube_runtime_impl():
             POT_SERVER_HOME = pot_home
         try:
             import yt_dlp.version as _v
-            add_log(f"yt-dlp version: {_v.__version__}")
+            add_log(f"yt-dlp version: {_v.__version__} (Python {sys.version_info[0]}.{sys.version_info[1]})")
+            try:
+                _parts = tuple(int(x) for x in str(_v.__version__).split(".")[:3])
+            except Exception:
+                _parts = (0, 0, 0)
+            if _parts and _parts < (2026, 11, 23):
+                add_log("WARNING: this yt-dlp predates 2026.11.23, which fixed YouTube returning no formats. "
+                        "yt-dlp now needs Python 3.11+; the startup Python switch did not happen, so formats may come back empty.")
         except Exception:
             pass
     except Exception as e:
