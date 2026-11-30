@@ -27,8 +27,13 @@ if sys.version_info < (3, 11) and not os.environ.get("TELEGRAM_UPLOADER_PY_REEXE
             _p = shutil.which(_name)
             if _p and _p not in cands:
                 cands.append(_p)
-        for _p in sorted(glob.glob("/opt/hostedtoolcache/Python/3.1[123]/x64/bin/python*"), reverse=True):
-            if _p not in cands:
+        # NOTE: tool-cache dirs are named like "3.12.7", so the pattern
+        # must allow the patch part -- "3.1[123]" alone never matched.
+        for _p in sorted(glob.glob("/opt/hostedtoolcache/Python/3.*/x64/bin/python*"), reverse=True):
+            if _p not in cands and os.path.isfile(_p) and os.access(_p, os.X_OK):
+                cands.append(_p)
+        for _p in sorted(glob.glob("/opt/acttoolcache/Python/3.*/x64/bin/python*"), reverse=True):
+            if _p not in cands and os.path.isfile(_p) and os.access(_p, os.X_OK):
                 cands.append(_p)
         for _p in ("/usr/bin/python3.12", "/usr/bin/python3.13", "/usr/bin/python3.11"):
             if os.path.exists(_p) and _p not in cands:
