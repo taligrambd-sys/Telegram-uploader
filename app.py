@@ -1398,6 +1398,36 @@ def _downloaded_video_height_blocking(file_path):
         return 0
 
 
+def _strip_audio_blocking(file_path):
+    """Extract the audio track from a combined (video+audio) file without
+    re-encoding, for YouTube Audio Only mode. Some videos serve NO
+    audio-only stream at all -- only combined formats -- so downloading
+    "bestaudio" falls back to a whole video file. Returns the new
+    audio-only path, or None on failure (caller keeps the original)."""
+    try:
+        res = subprocess.run(
+            ["ffprobe", "-v", "error", "-select_streams", "a:0",
+             "-show_entries", "stream=codec_name", "-of", "csv=p=0", file_path],
+            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=30)
+        _c = (res.stdout or "").strip().splitlines()
+        codec = _c[0].strip().lower() if _c else ""
+    except Exception:
+        codec = ""
+    ext = {"aac": "m4a", "opus": "opus", "mp3": "mp3",
+           "vorbis": "ogg", "flac": "flac"}.get(codec, "m4a")
+    out = os.path.splitext(file_path)[0] + f".audio.{ext}"
+    try:
+        r = subprocess.run(["ffmpeg", "-y", "-i", file_path, "-vn", "-c:a", "copy", out],
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=600)
+        if r.returncode == 0 and os.path.exists(out) and os.path.getsize(out) > 1000:
+            try: os.remove(file_path)
+            except Exception: pass
+            return out
+    except Exception:
+        pass
+    return None
+
+
 def _probe_youtube_formats_blocking(url, clients):
     """Info-only probe used after a failed YouTube download: reports how
     many formats YouTube actually returned for one player client."""
@@ -1437,7 +1467,10 @@ async def _attempt_ytdlp(url, output_dir, yt_audio_only=False):
         # be reloaded", so walk a ladder of other player clients. The
         # format selector ends with a catch-all so any returned format at
         # all can still be downloaded.
-        yt_fmt = "bestaudio/best" if yt_audio_only else "bestvideo*+bestaudio/best/best*"
+        # Audio-first: bestaudio when it exists; otherwise the smallest
+        # usable combined format (<=480p) -- never a 1080p video just for
+        # its audio track. Plain "best" stays as the last resort.
+        yt_fmt = "bestaudio/best[height<=480]/best" if yt_audio_only else "bestvideo*+bestaudio/best/best*"
         if yt_audio_only:
             add_log("YouTube Audio Only: downloading the audio stream only, no conversion.")
             # PO-token clients first: only mweb/web can use the bgutil PO
@@ -1490,6 +1523,7 @@ async def _attempt_ytdlp(url, output_dir, yt_audio_only=False):
     await set_progress("download", 0.0, "Contacting site / extracting info...")
     last_err = None
     best_res, best_height, best_label = None, 0, ""
+    audio_fallback = None  # yt_audio: first combined file found, if no client gives audio-only
     low_res_tries = 0  # cap: don't re-download a whole video 10x if YouTube is SABR-only everywhere
     for att_i, (use_imp, clients, fmt) in enumerate(attempts):
         if CANCEL_REQUESTED: return None
@@ -1500,9 +1534,21 @@ async def _attempt_ytdlp(url, output_dir, yt_audio_only=False):
                 att_i < len(attempts) - 1)
             if res and os.path.exists(res):
                 if is_youtube and yt_audio_only:
-                    globals()["_YT_GOOD_ATTEMPT"] = (use_imp, clients)
-                    add_log(f"yt-dlp succeeded ({label}).")
-                    return res
+                    # A combined video file is NOT audio-only: keep it as
+                    # fallback and keep trying clients for a true
+                    # audio-only stream (ffprobe height 0 = no video).
+                    h0 = await asyncio.to_thread(_downloaded_video_height_blocking, res)
+                    if h0 == 0:
+                        globals()["_YT_GOOD_ATTEMPT"] = (use_imp, clients)
+                        add_log(f"yt-dlp succeeded ({label}) -- audio-only.")
+                        return res
+                    add_log(f"yt-dlp succeeded ({label}) but the file is a combined video ({h0}p) -- trying the next client for audio-only...")
+                    if audio_fallback is None:
+                        audio_fallback = res
+                    else:
+                        try: os.remove(res)
+                        except Exception: pass
+                    continue
                 if is_youtube and not yt_audio_only:
                     h = await asyncio.to_thread(_downloaded_video_height_blocking, res)
                     add_log(f"yt-dlp succeeded ({label}) — video height {h}p.")
@@ -1530,6 +1576,14 @@ async def _attempt_ytdlp(url, output_dir, yt_audio_only=False):
             last_err = e
             _note_download_error(e, overwrite=True)
             add_log(f"yt-dlp attempt ({label}) failed: {str(e)[:220]}")
+    if is_youtube and yt_audio_only and audio_fallback and os.path.exists(audio_fallback):
+        add_log("No client gave an audio-only stream -- extracting the audio track from the combined file...")
+        stripped = await asyncio.to_thread(_strip_audio_blocking, audio_fallback)
+        if stripped and os.path.exists(stripped):
+            add_log("Audio track extracted -- uploading audio only.")
+            return stripped
+        add_log("Audio extraction failed -- uploading the combined file as-is.")
+        return audio_fallback
     if best_res and os.path.exists(best_res):
         add_log(f"No client gave HD for this link — keeping the best found ({best_height}p, {best_label}).")
         return best_res
