@@ -335,7 +335,15 @@ HTML_UI = """
         input[type="file"].file-input { flex: 1; min-width: 0; font-size: 12.5px; color: var(--md-on-surface-variant); background: var(--md-surface-container-highest); border: 1px dashed var(--md-outline-variant); border-radius: 12px; padding: 9px 10px; cursor: pointer; }
         .file-name { font-size: 12px; color: var(--md-on-surface-variant); }
         .danger-zone { text-align: center; margin-top: 4px; }
-        .foot { text-align: center; font-size: 12px; color: var(--md-outline); margin-top: 18px; }
+        .brand-foot { text-align: center; margin-top: 6px; padding-bottom: 8px; }
+        .brand-line { font-size: 13px; color: var(--md-on-surface-variant); margin-bottom: 10px; }
+        .brand-line strong { color: var(--md-on-surface); }
+        .community-row { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+        .chip-link { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 20px; border: 1px solid var(--md-outline-variant); background: var(--md-surface-container); color: var(--md-on-surface); text-decoration: none; font-size: 13px; font-weight: 600; }
+        .chip-link svg { width: 16px; height: 16px; flex: none; }
+        .chip-link:hover { background: var(--md-surface-container-high); }
+        .chip-link.primary { background: var(--md-primary-container); color: var(--md-on-primary-container); border-color: transparent; }
+        .chip-link.primary:hover { filter: brightness(1.08); }
         .hidden { display: none !important; }
         .auth-card { margin-top: 24px; }
         .auth-logo { width: 64px; height: 64px; border-radius: 20px; background: var(--md-primary-container); color: var(--md-on-primary-container); display: flex; align-items: center; justify-content: center; margin: 8px auto 16px; }
@@ -403,14 +411,14 @@ HTML_UI = """
                     <button type="button" class="seg-btn selected" data-mode="original" onclick="setMode('original')"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 2c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V8l-6-6H6zm7 7V3.5L18.5 9H13z"/></svg><span data-i18n="mode.original">Original</span></button>
                     <button type="button" class="seg-btn" data-mode="video" onclick="setMode('video')"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M17 10.5V7c0-.55-.45-1-1-1H4c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h12c.55 0 1-.45 1-1v-3.5l4 4v-11l-4 4z"/></svg><span data-i18n="mode.video">Video</span></button>
                     <button type="button" class="seg-btn" data-mode="audio" onclick="setMode('audio')"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/></svg><span data-i18n="mode.audio">MP3 Audio</span></button>
-                    <button type="button" class="seg-btn" data-mode="yt_audio" onclick="setMode('yt_audio')"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 14.5v-9l6 4.5-6 4.5z"/></svg><span data-i18n="mode.yt_audio">YT Audio</span></button>
+                    <button type="button" class="seg-btn" data-mode="yt_audio" onclick="setMode('yt_audio')"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 14.5v-9l6 4.5-6 4.5z"/></svg><span data-i18n="mode.yt_audio">YouTube Audio</span></button>
                 </div>
                 <p class="mode-desc" id="mode_desc" data-i18n="mode.original.sub">No conversion — fastest</p>
                 <select id="upload_mode" class="hidden" onchange="toggleFormatOptions()">
                     <option value="original" data-i18n="mode.original">Original</option>
                     <option value="video" data-i18n="mode.video">Video</option>
                     <option value="audio" data-i18n="mode.audio">MP3 Audio</option>
-                    <option value="yt_audio" data-i18n="mode.yt_audio">YT Audio</option>
+                    <option value="yt_audio" data-i18n="mode.yt_audio">YouTube Audio</option>
                 </select>
                 <div class="field hidden" id="video_quality_group" style="margin-top:14px;">
                     <label class="f-label" data-i18n="f.video_quality">Target Video Resolution</label>
@@ -502,8 +510,15 @@ HTML_UI = """
             <div class="danger-zone">
                 <button class="btn btn-text danger" onclick="killWorkflow()"><svg viewBox="0 0 24 24" fill="currentColor" style="width:18px;height:18px;vertical-align:-4px;margin-right:6px;"><path d="M13 3h-2v10h2V3zm4.83 2.17l-1.42 1.42C17.99 7.86 19 9.81 19 12c0 3.87-3.13 7-7 7s-7-3.13-7-7c0-2.19 1.01-4.14 2.58-5.42L6.17 5.17C4.23 6.82 3 9.26 3 12c0 4.97 4.03 9 9 9s9-4.03 9-9c0-2.74-1.23-5.18-3.17-6.83z"/></svg><span data-i18n="btn.kill">Kill Entire GitHub Actions Workflow</span></button>
             </div>
-            <p class="foot">Universal Cloud Uploader &middot; Material 3</p>
         </section>
+        <footer class="brand-foot">
+            <p class="brand-line"><span data-i18n="brand.made">Made by</span> <strong>Kaalsoft</strong></p>
+            <div class="community-row">
+                <a class="chip-link primary" href="https://t.me/bnteach" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg><span data-i18n="brand.join">Join our community</span></a>
+                <a class="chip-link" href="https://youtube.com/@bnteach20" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M23.5 6.19c-.28-1.02-1.1-1.84-2.12-2.12C19.5 3.55 12 3.55 12 3.55s-7.5 0-9.38.52C1.6 4.35.78 5.17.5 6.19.02 7.98 0 9.94 0 12s.02 4.02.5 5.81c.28 1.02 1.1 1.84 2.12 2.12 1.88.52 9.38.52 9.38.52s7.5 0 9.38-.52c1.02-.28 1.84-1.1 2.12-2.12.48-1.79.5-3.75.5-5.81s-.02-4.02-.5-5.81zM9.55 15.57V8.43L15.82 12l-6.27 3.57z"/></svg>YouTube</a>
+                <a class="chip-link" href="https://www.facebook.com/profile.php?id=61594336155453" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M24 12.07C24 5.4 18.63 0 12 0S0 5.4 0 12.07C0 18.1 4.39 23.09 10.13 24v-8.44H7.08v-3.49h3.05V9.41c0-3.02 1.8-4.7 4.53-4.7 1.31 0 2.68.24 2.68.24v2.97h-1.51c-1.49 0-1.96.93-1.96 1.89v2.26h3.33l-.53 3.49h-2.8V24C19.61 23.09 24 18.1 24 12.07z"/></svg>Facebook</a>
+            </div>
+        </footer>
         </main>
     </div>
 
@@ -534,7 +549,7 @@ HTML_UI = """
             'mode.original': 'Original', 'mode.original.sub': 'No conversion — fastest',
             'mode.video': 'Video', 'mode.video.sub': 'Scale the video to a smaller resolution',
             'mode.audio': 'MP3 Audio', 'mode.audio.sub': 'Extract the audio track as MP3',
-            'mode.yt_audio': 'YT Audio', 'mode.yt_audio.sub': 'YouTube audio only, no conversion (.m4a/.webm)',
+            'mode.yt_audio': 'YouTube Audio', 'mode.yt_audio.sub': 'YouTube audio only, no conversion (.m4a/.webm)',
             'f.video_quality': 'Target Video Resolution',
             'vq.1080': '1080p (Full HD)', 'vq.720': '720p (HD)', 'vq.480': '480p (SD)',
             'vq.360': '360p (Low)', 'vq.260': '260p (Ultra Low)',
@@ -555,6 +570,7 @@ HTML_UI = """
             'f.shutdown': 'Auto-shutdown workflow when all uploads are finished',
             'btn.start': 'Start Processing & Upload', 'btn.cancel': 'Cancel Task',
             'btn.kill': 'Kill Entire GitHub Actions Workflow',
+            'brand.made': 'Made by', 'brand.join': 'Join our community',
             'status.overallIdle': 'Overall: Idle', 'status.downloadIdle': 'Download / Convert: Idle',
             'status.uploadIdle': 'Upload: Idle',
             'log.title': 'Live Console Output', 'log.clear': 'Clear Logs',
@@ -584,7 +600,7 @@ HTML_UI = """
             'mode.original': 'অরিজিনাল', 'mode.original.sub': 'কনভার্সন ছাড়া — সবচেয়ে দ্রুত',
             'mode.video': 'ভিডিও', 'mode.video.sub': 'ভিডিও ছোট রেজোলিউশনে নামান',
             'mode.audio': 'MP3 অডিও', 'mode.audio.sub': 'অডিও ট্র্যাক MP3 হিসেবে নিন',
-            'mode.yt_audio': 'YT অডিও', 'mode.yt_audio.sub': 'শুধু YouTube অডিও, কনভার্সন ছাড়া (.m4a/.webm)',
+            'mode.yt_audio': 'YouTube Audio', 'mode.yt_audio.sub': 'শুধু YouTube অডিও, কনভার্সন ছাড়া (.m4a/.webm)',
             'f.video_quality': 'টার্গেট ভিডিও রেজোলিউশন',
             'vq.1080': '1080p (ফুল HD)', 'vq.720': '720p (HD)', 'vq.480': '480p (SD)',
             'vq.360': '360p (লো)', 'vq.260': '260p (আল্ট্রা লো)',
@@ -605,6 +621,7 @@ HTML_UI = """
             'f.shutdown': 'সব আপলোড শেষ হলে workflow বন্ধ করে দাও',
             'btn.start': 'প্রসেস ও আপলোড শুরু করুন', 'btn.cancel': 'টাস্ক বাতিল',
             'btn.kill': 'পুরো GitHub Actions Workflow বন্ধ করুন',
+            'brand.made': 'তৈরি করেছে', 'brand.join': 'আমাদের কমিউনিটিতে যোগ দিন',
             'status.overallIdle': 'মোট: অলস', 'status.downloadIdle': 'ডাউনলোড / কনভার্ট: অলস',
             'status.uploadIdle': 'আপলোড: অলস',
             'log.title': 'লাইভ কনসোল আউটপুট', 'log.clear': 'লগ মুছুন',
@@ -634,7 +651,7 @@ HTML_UI = """
             'mode.original': 'मूल', 'mode.original.sub': 'बिना रूपांतरण — सबसे तेज़',
             'mode.video': 'वीडियो', 'mode.video.sub': 'वीडियो को छोटे रिज़ॉल्यूशन में बदलें',
             'mode.audio': 'MP3 ऑडियो', 'mode.audio.sub': 'ऑडियो ट्रैक MP3 के रूप में निकालें',
-            'mode.yt_audio': 'YT ऑडियो', 'mode.yt_audio.sub': 'केवल YouTube ऑडियो, बिना रूपांतरण (.m4a/.webm)',
+            'mode.yt_audio': 'YouTube Audio', 'mode.yt_audio.sub': 'केवल YouTube ऑडियो, बिना रूपांतरण (.m4a/.webm)',
             'f.video_quality': 'लक्ष्य वीडियो रिज़ॉल्यूशन',
             'vq.1080': '1080p (फुल HD)', 'vq.720': '720p (HD)', 'vq.480': '480p (SD)',
             'vq.360': '360p (कम)', 'vq.260': '260p (अल्ट्रा कम)',
@@ -655,6 +672,7 @@ HTML_UI = """
             'f.shutdown': 'सभी अपलोड पूरे होने पर वर्कफ़्लो बंद करें',
             'btn.start': 'प्रोसेस और अपलोड शुरू करें', 'btn.cancel': 'कार्य रद्द करें',
             'btn.kill': 'पूरा GitHub Actions वर्कफ़्लो बंद करें',
+            'brand.made': 'द्वारा निर्मित', 'brand.join': 'हमारे समुदाय से जुड़ें',
             'status.overallIdle': 'कुल: निष्क्रिय', 'status.downloadIdle': 'डाउनलोड / रूपांतरण: निष्क्रिय',
             'status.uploadIdle': 'अपलोड: निष्क्रिय',
             'log.title': 'लाइव कंसोल आउटपुट', 'log.clear': 'लॉग साफ़ करें',
