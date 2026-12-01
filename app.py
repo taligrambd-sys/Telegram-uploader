@@ -279,6 +279,10 @@ HTML_UI = """
         .seg-btn:last-child { border-right: none; }
         .seg-btn svg { width: 20px; height: 20px; }
         .seg-btn.selected { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
+        details.adv summary { cursor: pointer; font-weight: 600; font-size: 15px; padding: 4px 0; list-style: none; }
+        details.adv summary::-webkit-details-marker { display: none; }
+        details.adv summary::before { content: "\25B8  "; color: var(--md-primary); }
+        details.adv[open] summary::before { content: "\25BE  "; }
         .mode-desc { font-size: 12.5px; color: var(--md-on-surface-variant); margin-top: 10px; text-align: center; }
 
         /* Switch */
@@ -412,6 +416,7 @@ HTML_UI = """
                     <button type="button" class="seg-btn" data-mode="video" onclick="setMode('video')"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M17 10.5V7c0-.55-.45-1-1-1H4c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h12c.55 0 1-.45 1-1v-3.5l4 4v-11l-4 4z"/></svg><span data-i18n="mode.video">Video</span></button>
                     <button type="button" class="seg-btn" data-mode="audio" onclick="setMode('audio')"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/></svg><span data-i18n="mode.audio">MP3 Audio</span></button>
                     <button type="button" class="seg-btn" data-mode="yt_audio" onclick="setMode('yt_audio')"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 14.5v-9l6 4.5-6 4.5z"/></svg><span data-i18n="mode.yt_audio">YouTube Audio</span></button>
+                    <button type="button" class="seg-btn" data-mode="feature" onclick="setMode('feature')"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M17 1.01L7 1c-1.1 0-2 .9-2 2v18c0 1.1.9 2 2 2h10c1.1 0 2-.9 2-2V3c0-1.1-.9-1.99-2-1.99zM17 19H7V5h10v14z"/></svg><span data-i18n="mode.feature">Feature Phone</span></button>
                 </div>
                 <p class="mode-desc" id="mode_desc" data-i18n="mode.original.sub">No conversion — fastest</p>
                 <select id="upload_mode" class="hidden" onchange="toggleFormatOptions()">
@@ -419,6 +424,7 @@ HTML_UI = """
                     <option value="video" data-i18n="mode.video">Video</option>
                     <option value="audio" data-i18n="mode.audio">MP3 Audio</option>
                     <option value="yt_audio" data-i18n="mode.yt_audio">YouTube Audio</option>
+                    <option value="feature" data-i18n="mode.feature">Feature Phone</option>
                 </select>
                 <div class="field hidden" id="video_quality_group" style="margin-top:14px;">
                     <label class="f-label" data-i18n="f.video_quality">Target Video Resolution</label>
@@ -428,6 +434,8 @@ HTML_UI = """
                         <option value="480" data-i18n="vq.480">480p (SD)</option>
                         <option value="360" data-i18n="vq.360">360p (Low)</option>
                         <option value="260" data-i18n="vq.260">260p (Ultra Low)</option>
+                        <option value="240" data-i18n="vq.240">240p (Feature Phone)</option>
+                        <option value="144" data-i18n="vq.144">144p (Tiny)</option>
                     </select>
                 </div>
                 <div class="field hidden" id="audio_quality_group" style="margin-top:14px;">
@@ -445,6 +453,32 @@ HTML_UI = """
                         <option value="16k" data-i18n="aq.16k">16 kbps (Voice Only — Max Compression)</option>
                     </select>
                 </div>
+                <div class="field hidden" id="feature_quality_group" style="margin-top:14px;">
+                    <label class="f-label" data-i18n="f.feature_quality">Feature Phone Size</label>
+                    <select class="input" id="feature_quality">
+                        <option value="144" data-i18n="fq.144">176×144 (Most phones)</option>
+                        <option value="240" data-i18n="fq.240">320×240 (Bigger screen)</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="card">
+                <details class="adv">
+                    <summary><span data-i18n="adv.title">Advanced Options</span></summary>
+                    <p class="mode-desc" data-i18n="adv.sub">Custom values override the lists above. Leave blank to use the lists.</p>
+                    <div class="field" style="margin-top:12px;">
+                        <label class="f-label" data-i18n="adv.video_height">Custom Video Height (px)</label>
+                        <input class="input" type="number" id="adv_video_height" min="144" max="1080" inputmode="numeric" data-i18n-ph="adv.video_height.ph" placeholder="e.g. 240">
+                    </div>
+                    <div class="field" style="margin-top:12px;">
+                        <label class="f-label" data-i18n="adv.video_bitrate">Custom Video Bitrate (kbps)</label>
+                        <input class="input" type="number" id="adv_video_bitrate" min="50" max="5000" inputmode="numeric" data-i18n-ph="adv.video_bitrate.ph" placeholder="e.g. 400">
+                    </div>
+                    <div class="field" style="margin-top:12px;">
+                        <label class="f-label" data-i18n="adv.audio_bitrate">Custom Audio Bitrate (kbps)</label>
+                        <input class="input" type="number" id="adv_audio_bitrate" min="8" max="320" inputmode="numeric" data-i18n-ph="adv.audio_bitrate.ph" placeholder="e.g. 128">
+                    </div>
+                </details>
             </div>
 
             <div class="card">
@@ -550,15 +584,23 @@ HTML_UI = """
             'mode.video': 'Video', 'mode.video.sub': 'Scale the video to a smaller resolution',
             'mode.audio': 'MP3 Audio', 'mode.audio.sub': 'Extract the audio track as MP3',
             'mode.yt_audio': 'YouTube Audio', 'mode.yt_audio.sub': 'YouTube audio only, no conversion (.m4a/.webm)',
+            'mode.feature': 'Feature Phone', 'mode.feature.sub': '3GP video for 2G button phones (Symphony, itel)',
             'f.video_quality': 'Target Video Resolution',
             'vq.1080': '1080p (Full HD)', 'vq.720': '720p (HD)', 'vq.480': '480p (SD)',
             'vq.360': '360p (Low)', 'vq.260': '260p (Ultra Low)',
+            'vq.240': '240p (Feature Phone)', 'vq.144': '144p (Tiny)',
             'f.audio_quality': 'Audio Bitrate',
             'aq.320k': '320 kbps (Studio Quality)', 'aq.256k': '256 kbps (High Quality)',
             'aq.192k': '192 kbps (Standard)', 'aq.128k': '128 kbps (Good)',
             'aq.96k': '96 kbps (Compact)', 'aq.64k': '64 kbps (Small — Voice)',
             'aq.48k': '48 kbps (Podcast / Voice)', 'aq.32k': '32 kbps (Podcast — Data Saver)',
             'aq.24k': '24 kbps (Voice — Ultra Saver)', 'aq.16k': '16 kbps (Voice Only — Max Compression)',
+            'f.feature_quality': 'Feature Phone Size',
+            'fq.144': '176×144 (Most phones)', 'fq.240': '320×240 (Bigger screen)',
+            'adv.title': 'Advanced Options', 'adv.sub': 'Custom values override the lists above. Leave blank to use the lists.',
+            'adv.video_height': 'Custom Video Height (px)', 'adv.video_height.ph': 'e.g. 240',
+            'adv.video_bitrate': 'Custom Video Bitrate (kbps)', 'adv.video_bitrate.ph': 'e.g. 400',
+            'adv.audio_bitrate': 'Custom Audio Bitrate (kbps)', 'adv.audio_bitrate.ph': 'e.g. 128',
             'sec.links': 'Links & Extras', 'sec.links.sub': 'Paste links, proxy and cookies',
             'f.urls': 'Download URLs (one link per line)',
             'f.urls.ph': 'https://example.com/movie.mp4&#10;https://drive.google.com/file/d/...&#10;https://streamingsite.com/video.mkv',
@@ -601,15 +643,23 @@ HTML_UI = """
             'mode.video': 'ভিডিও', 'mode.video.sub': 'ভিডিও ছোট রেজোলিউশনে নামান',
             'mode.audio': 'MP3 অডিও', 'mode.audio.sub': 'অডিও ট্র্যাক MP3 হিসেবে নিন',
             'mode.yt_audio': 'YouTube Audio', 'mode.yt_audio.sub': 'শুধু YouTube অডিও, কনভার্সন ছাড়া (.m4a/.webm)',
+            'mode.feature': 'ফিচার ফোন', 'mode.feature.sub': '2G বাটন ফোনের জন্য 3GP ভিডিও (Symphony, itel)',
             'f.video_quality': 'টার্গেট ভিডিও রেজোলিউশন',
             'vq.1080': '1080p (ফুল HD)', 'vq.720': '720p (HD)', 'vq.480': '480p (SD)',
             'vq.360': '360p (লো)', 'vq.260': '260p (আল্ট্রা লো)',
+            'vq.240': '240p (ফিচার ফোন)', 'vq.144': '144p (খুব ছোট)',
             'f.audio_quality': 'অডিও বিটরেট',
             'aq.320k': '320 kbps (স্টুডিও কোয়ালিটি)', 'aq.256k': '256 kbps (হাই কোয়ালিটি)',
             'aq.192k': '192 kbps (স্ট্যান্ডার্ড)', 'aq.128k': '128 kbps (ভালো)',
             'aq.96k': '96 kbps (কমপ্যাক্ট)', 'aq.64k': '64 kbps (ছোট — ভয়েস)',
             'aq.48k': '48 kbps (পডকাস্ট / ভয়েস)', 'aq.32k': '32 kbps (পডকাস্ট — ডেটা সেভার)',
             'aq.24k': '24 kbps (ভয়েস — আল্ট্রা সেভার)', 'aq.16k': '16 kbps (শুধু ভয়েস — সর্বোচ্চ কমপ্রেশন)',
+            'f.feature_quality': 'ফিচার ফোন সাইজ',
+            'fq.144': '176×144 (বেশিরভাগ ফোন)', 'fq.240': '320×240 (বড় স্ক্রিন)',
+            'adv.title': 'অ্যাডভান্সড অপশন', 'adv.sub': 'কাস্টম ভ্যালু উপরের লিস্টের বদলে চলবে। খালি রাখলে লিস্টেরটাই চলবে।',
+            'adv.video_height': 'কাস্টম ভিডিও উচ্চতা (px)', 'adv.video_height.ph': 'যেমন 240',
+            'adv.video_bitrate': 'কাস্টম ভিডিও বিটরেট (kbps)', 'adv.video_bitrate.ph': 'যেমন 400',
+            'adv.audio_bitrate': 'কাস্টম অডিও বিটরেট (kbps)', 'adv.audio_bitrate.ph': 'যেমন 128',
             'sec.links': 'লিংক ও অতিরিক্ত', 'sec.links.sub': 'লিংক, প্রক্সি ও কুকিজ দিন',
             'f.urls': 'ডাউনলোড URL (প্রতি লাইনে একটি লিংক)',
             'f.urls.ph': 'https://example.com/movie.mp4&#10;https://drive.google.com/file/d/...&#10;https://streamingsite.com/video.mkv',
@@ -652,15 +702,23 @@ HTML_UI = """
             'mode.video': 'वीडियो', 'mode.video.sub': 'वीडियो को छोटे रिज़ॉल्यूशन में बदलें',
             'mode.audio': 'MP3 ऑडियो', 'mode.audio.sub': 'ऑडियो ट्रैक MP3 के रूप में निकालें',
             'mode.yt_audio': 'YouTube Audio', 'mode.yt_audio.sub': 'केवल YouTube ऑडियो, बिना रूपांतरण (.m4a/.webm)',
+            'mode.feature': 'फ़ीचर फ़ोन', 'mode.feature.sub': '2G बटन फ़ोन के लिए 3GP वीडियो (Symphony, itel)',
             'f.video_quality': 'लक्ष्य वीडियो रिज़ॉल्यूशन',
             'vq.1080': '1080p (फुल HD)', 'vq.720': '720p (HD)', 'vq.480': '480p (SD)',
             'vq.360': '360p (कम)', 'vq.260': '260p (अल्ट्रा कम)',
+            'vq.240': '240p (फ़ीचर फ़ोन)', 'vq.144': '144p (बहुत छोटा)',
             'f.audio_quality': 'ऑडियो बिटरेट',
             'aq.320k': '320 kbps (स्टूडियो क्वालिटी)', 'aq.256k': '256 kbps (उच्च गुणवत्ता)',
             'aq.192k': '192 kbps (स्टैंडर्ड)', 'aq.128k': '128 kbps (अच्छा)',
             'aq.96k': '96 kbps (कॉम्पैक्ट)', 'aq.64k': '64 kbps (छोटा — आवाज़)',
             'aq.48k': '48 kbps (पॉडकास्ट / आवाज़)', 'aq.32k': '32 kbps (पॉडकास्ट — डेटा सेवर)',
             'aq.24k': '24 kbps (आवाज़ — अल्ट्रा सेवर)', 'aq.16k': '16 kbps (केवल आवाज़ — अधिकतम कम्प्रेशन)',
+            'f.feature_quality': 'फ़ीचर फ़ोन साइज़',
+            'fq.144': '176×144 (अधिकांश फ़ोन)', 'fq.240': '320×240 (बड़ी स्क्रीन)',
+            'adv.title': 'उन्नत विकल्प', 'adv.sub': 'कस्टम मान ऊपर की सूची के बजाय चलेंगे। सूची इस्तेमाल करने के लिए खाली छोड़ें।',
+            'adv.video_height': 'कस्टम वीडियो ऊंचाई (px)', 'adv.video_height.ph': 'जैसे 240',
+            'adv.video_bitrate': 'कस्टम वीडियो बिटरेट (kbps)', 'adv.video_bitrate.ph': 'जैसे 400',
+            'adv.audio_bitrate': 'कस्टम ऑडियो बिटरेट (kbps)', 'adv.audio_bitrate.ph': 'जैसे 128',
             'sec.links': 'लिंक और अतिरिक्त', 'sec.links.sub': 'लिंक, प्रॉक्सी और कुकीज़ डालें',
             'f.urls': 'डाउनलोड URL (हर लाइन में एक लिंक)',
             'f.urls.ph': 'https://example.com/movie.mp4&#10;https://drive.google.com/file/d/...&#10;https://streamingsite.com/video.mkv',
@@ -759,16 +817,9 @@ HTML_UI = """
 
         function toggleFormatOptions() {
             const mode = document.getElementById('upload_mode').value;
-            if (mode === 'audio') {
-                document.getElementById('video_quality_group').classList.add('hidden');
-                document.getElementById('audio_quality_group').classList.remove('hidden');
-            } else if (mode === 'video') {
-                document.getElementById('video_quality_group').classList.remove('hidden');
-                document.getElementById('audio_quality_group').classList.add('hidden');
-            } else {
-                document.getElementById('video_quality_group').classList.add('hidden');
-                document.getElementById('audio_quality_group').classList.add('hidden');
-            }
+            document.getElementById('video_quality_group').classList.toggle('hidden', mode !== 'video');
+            document.getElementById('audio_quality_group').classList.toggle('hidden', mode !== 'audio');
+            document.getElementById('feature_quality_group').classList.toggle('hidden', mode !== 'feature');
         }
 
         async function handleAuth() {
@@ -904,6 +955,10 @@ HTML_UI = """
             const upload_mode = document.getElementById('upload_mode').value;
             const video_quality = document.getElementById('video_quality').value;
             const audio_quality = document.getElementById('audio_quality').value;
+            const feature_quality = document.getElementById('feature_quality').value;
+            const adv_video_height = document.getElementById('adv_video_height').value.trim();
+            const adv_video_bitrate = document.getElementById('adv_video_bitrate').value.trim();
+            const adv_audio_bitrate = document.getElementById('adv_audio_bitrate').value.trim();
 
             if(!api_id || !api_hash || !bot_token || !chat_id || !file_urls) {
                 return alert(t('alert.fillAll'));
@@ -912,7 +967,8 @@ HTML_UI = """
 
             const payload = {
                 api_id, api_hash, bot_token, chat_id, file_urls, auto_shutdown,
-                upload_mode, video_quality, audio_quality, proxy_url, cookies_text
+                upload_mode, video_quality, audio_quality, proxy_url, cookies_text,
+                feature_quality, adv_video_height, adv_video_bitrate, adv_audio_bitrate
             };
             fetch('/api/start', {
                 method: 'POST', headers: {'Content-Type': 'application/json'},
@@ -1200,7 +1256,61 @@ def get_video_compression_profile(target_h):
     else:
         return {"crf": "22", "audio_br": "160k"}
 
-async def convert_video_resolution(file_path, target_height):
+def _clamp_int(value, lo, hi):
+    """Parse an int and clamp it into [lo, hi]; None when blank/invalid."""
+    try:
+        n = int(str(value).strip())
+    except Exception:
+        return None
+    if n < lo:
+        return lo
+    if n > hi:
+        return hi
+    return n
+
+def _feature_3gp_profile(target_h):
+    # 144 -> QCIF 176x144 (plays on almost every 2G feature phone);
+    # 240 -> QVGA 320x240 (bigger-screen feature phones).
+    if int(target_h) <= 144:
+        return {"w": 176, "h": 144, "vbr": "200k", "abr": "48k"}
+    return {"w": 320, "h": 240, "vbr": "350k", "abr": "64k"}
+
+async def convert_to_3gp(file_path, target_height="144"):
+    # 2G feature phones (Symphony BL60, itel 5674, ...) cannot decode
+    # H.264 MP4 at all -- they need MPEG-4 video in a 3GP container at
+    # QCIF/QVGA size. No upscale guard here: even a tiny source must be
+    # re-encoded, because the codec/container change is the point.
+    try:
+        target_h = int(str(target_height))
+    except Exception:
+        target_h = 144
+    prof = _feature_3gp_profile(target_h)
+    add_log(f"📱 Converting to 3GP for feature phone ({prof['w']}x{prof['h']})...")
+    total_dur = get_media_duration(file_path)
+    base_dir = os.path.dirname(file_path)
+    base_name = os.path.splitext(os.path.basename(file_path))[0]
+    out_3gp = os.path.join(base_dir, f"{base_name}_{prof['w']}x{prof['h']}.3gp")
+
+    cmd = [
+        "ffmpeg", "-y", "-i", file_path,
+        "-map", "0:v:0", "-map", "0:a:0?",
+        "-vf", f"scale={prof['w']}:{prof['h']}",
+        "-c:v", "mpeg4", "-b:v", prof["vbr"],
+        "-c:a", "aac", "-b:a", prof["abr"], "-ac", "1",
+        out_3gp
+    ]
+
+    await set_progress("download", 0.0, f"Converting to 3GP ({prof['w']}x{prof['h']}): starting...")
+    success = await run_ffmpeg_with_live_progress_async(cmd, total_dur, f"Converting to 3GP ({prof['w']}x{prof['h']})")
+    if success and os.path.exists(out_3gp) and os.path.getsize(out_3gp) > 1000:
+        if os.path.exists(file_path) and file_path != out_3gp:
+            try: os.remove(file_path)
+            except: pass
+        add_log(f"✅ 3GP ready ({prof['w']}x{prof['h']}) -- works on 2G feature phones!")
+        return out_3gp
+    return file_path
+
+async def convert_video_resolution(file_path, target_height, video_bitrate=None, audio_bitrate=None):
     if not str(target_height).isdigit(): return file_path
     target_h = int(target_height)
     dur, w, h, thumb = get_video_metadata(file_path)
@@ -1212,20 +1322,30 @@ async def convert_video_resolution(file_path, target_height):
         add_log(f"⏭️ Source is already {h}p -- keeping original, no upscale to {target_h}p.")
         return file_path
 
-    add_log(f"🎬 Transcoding video to {target_h}p (8-bit Universal YUV420P)...")
+    _vbr = _clamp_int(video_bitrate, 50, 5000)
+    _abr = _clamp_int(audio_bitrate, 8, 320)
+    _vbr_note = f" @ {_vbr} kbps" if _vbr else ""
+    add_log(f"🎬 Transcoding video to {target_h}p{_vbr_note} (8-bit Universal YUV420P)...")
     total_dur = dur if dur > 0 else get_media_duration(file_path)
     base_dir = os.path.dirname(file_path)
     base_name = os.path.splitext(os.path.basename(file_path))[0]
     out_res = os.path.join(base_dir, f"{base_name}_{target_h}p.mp4")
     
     profile = get_video_compression_profile(target_h)
-    
+    _abr_s = f"{_abr}k" if _abr else profile["audio_br"]
+
     cmd = [
         "ffmpeg", "-y", "-i", file_path,
         "-vf", f"scale=-2:{target_h}",
-        "-c:v", "libx264", "-crf", profile["crf"], "-preset", "veryfast",
+        "-c:v", "libx264",
+    ]
+    if _vbr:
+        cmd += ["-b:v", f"{_vbr}k"]
+    else:
+        cmd += ["-crf", profile["crf"]]
+    cmd += ["-preset", "veryfast",
         "-pix_fmt", "yuv420p",
-        "-c:a", "aac", "-b:a", profile["audio_br"], "-ac", "2",
+        "-c:a", "aac", "-b:a", _abr_s, "-ac", "2",
         "-movflags", "+faststart",
         out_res
     ]
@@ -1243,7 +1363,7 @@ async def convert_video_resolution(file_path, target_height):
 def modify_file_metadata(file_path):
     try:
         ext = os.path.splitext(file_path)[1].lower()
-        if ext in ['.mp4', '.mkv', '.avi', '.mov', '.mp3', '.flac', '.m4a', '.webm']:
+        if ext in ['.mp4', '.mkv', '.avi', '.mov', '.mp3', '.flac', '.m4a', '.webm', '.3gp']:
             temp_path = file_path + ".tmp" + ext
             cmd = ["ffmpeg", "-y", "-i", file_path, "-map_metadata", "-1", "-c", "copy", temp_path]
             subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -2201,7 +2321,7 @@ def process_large_file(file_path, max_size_bytes=2000*1024*1024):
 
 # ----------------- Background Worker -----------------
 
-async def background_worker(api_id, api_hash, bot_token, chat_id, urls, auto_shutdown, upload_mode, video_quality, audio_quality, cookies_text="", proxy_url=""):
+async def background_worker(api_id, api_hash, bot_token, chat_id, urls, auto_shutdown, upload_mode, video_quality, audio_quality, cookies_text="", proxy_url="", feature_quality="144", adv_video_height="", adv_video_bitrate="", adv_audio_bitrate=""):
     """Pipeline worker: a producer task downloads + converts the next files in
     the background while the main task uploads the finished ones to Telegram,
     so the three stages overlap instead of running strictly one-by-one."""
@@ -2294,9 +2414,18 @@ async def background_worker(api_id, api_hash, bot_token, chat_id, urls, auto_shu
 
             if is_media_file(raw_file):
                 if upload_mode == "audio":
-                    raw_file = await convert_to_mp3(raw_file, audio_quality)
+                    _aq = audio_quality
+                    _custom_abr = _clamp_int(adv_audio_bitrate, 8, 320)
+                    if _custom_abr:
+                        _aq = f"{_custom_abr}k"
+                    raw_file = await convert_to_mp3(raw_file, _aq)
                 elif upload_mode == "video" and video_quality != "original":
-                    raw_file = await convert_video_resolution(raw_file, video_quality)
+                    _target_h = _clamp_int(adv_video_height, 144, 2160)
+                    raw_file = await convert_video_resolution(
+                        raw_file, _target_h if _target_h else video_quality,
+                        video_bitrate=adv_video_bitrate, audio_bitrate=adv_audio_bitrate)
+                elif upload_mode == "feature":
+                    raw_file = await convert_to_3gp(raw_file, feature_quality)
             if CANCEL_REQUESTED:
                 return {"idx": idx, "url": url, "error": "cancelled", "download_dir": download_dir}
 
@@ -2484,7 +2613,11 @@ async def start_task(request: Request):
         video_quality=data.get('video_quality', 'original'),
         audio_quality=data.get('audio_quality', '320k'),
         cookies_text=data.get('cookies_text', ''),
-        proxy_url=data.get('proxy_url', '')
+        proxy_url=data.get('proxy_url', ''),
+        feature_quality=data.get('feature_quality', '144'),
+        adv_video_height=data.get('adv_video_height', ''),
+        adv_video_bitrate=data.get('adv_video_bitrate', ''),
+        adv_audio_bitrate=data.get('adv_audio_bitrate', '')
     ))
     return {"status": "started"}
 
