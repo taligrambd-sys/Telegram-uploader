@@ -1544,8 +1544,17 @@ async def _attempt_ytdlp(url, output_dir, yt_audio_only=False):
                         return res
                     add_log(f"yt-dlp succeeded ({label}) but the file is a combined video ({h0}p) -- trying the next client for audio-only...")
                     if audio_fallback is None:
-                        audio_fallback = res
-                    else:
+                        # Move it aside first: every rung downloads to the
+                        # same "%(title).60s.%(ext)s" path, so a later
+                        # combined success would overwrite this file -- and
+                        # the os.remove(res) below would delete it.
+                        _fb_base, _fb_ext = os.path.splitext(res)
+                        audio_fallback = _fb_base + ".combined" + _fb_ext
+                        try:
+                            os.replace(res, audio_fallback)
+                        except Exception:
+                            audio_fallback = res
+                    elif os.path.abspath(res) != os.path.abspath(audio_fallback):
                         try: os.remove(res)
                         except Exception: pass
                     continue
@@ -1559,11 +1568,11 @@ async def _attempt_ytdlp(url, output_dir, yt_audio_only=False):
                     add_log(f"Only {h}p from {label} — trying the next client for higher quality...")
                     low_res_tries += 1
                     if h > best_height:
-                        if best_res and os.path.exists(best_res):
+                        if best_res and os.path.exists(best_res) and os.path.abspath(best_res) != os.path.abspath(res):
                             try: os.remove(best_res)
                             except Exception: pass
                         best_res, best_height, best_label = res, h, label
-                    else:
+                    elif os.path.abspath(res) != os.path.abspath(best_res):
                         try: os.remove(res)
                         except Exception: pass
                     if low_res_tries >= 3:
