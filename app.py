@@ -1204,7 +1204,14 @@ async def convert_video_resolution(file_path, target_height):
     if not str(target_height).isdigit(): return file_path
     target_h = int(target_height)
     dur, w, h, thumb = get_video_metadata(file_path)
-    
+
+    # No-upscale guard: if the source is already at or below the target
+    # height, transcoding would only enlarge the file (and lose quality)
+    # without adding any real detail -- keep the original file instead.
+    if h and h > 0 and h <= target_h:
+        add_log(f"⏭️ Source is already {h}p -- keeping original, no upscale to {target_h}p.")
+        return file_path
+
     add_log(f"🎬 Transcoding video to {target_h}p (8-bit Universal YUV420P)...")
     total_dur = dur if dur > 0 else get_media_duration(file_path)
     base_dir = os.path.dirname(file_path)
