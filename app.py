@@ -198,240 +198,545 @@ def add_log(msg, is_error=False):
 # ----------------- UI (Clean English Dashboard) -----------------
 HTML_UI = """
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#111418">
     <title>Universal Cloud Uploader Pro</title>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Bengali:wght@400;500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600;700&display=swap" rel="stylesheet">
     <style>
-        :root {
-            --bg: #070b14; --card: #101827; --card2: #0a1120; --line: rgba(148,163,184,.16);
-            --text: #eef2f7; --muted: #8b98ad; --accent: #38bdf8; --accent2: #2563eb;
-            --green: #34d399; --rose: #f43f5e; --radius: 14px;
+        /* Material 3 (Material You) tokens */
+        [data-theme="dark"] {
+            color-scheme: dark;
+            --md-primary: #A8C7FA; --md-on-primary: #003258;
+            --md-primary-container: #0842A0; --md-on-primary-container: #D3E3FD;
+            --md-secondary: #BDC7DC; --md-secondary-container: #2E3B4D; --md-on-secondary-container: #D3E3FD;
+            --md-tertiary: #D0BCFF; --md-on-tertiary: #371E73; --md-tertiary-container: #4F378B; --md-on-tertiary-container: #EADDFF;
+            --md-error: #FFB4AB; --md-on-error: #690005; --md-error-container: #93000A; --md-on-error-container: #FFDAD6;
+            --md-surface-dim: #0B0E13; --md-surface: #111418;
+            --md-surface-container-lowest: #0B0E13; --md-surface-container-low: #191C20;
+            --md-surface-container: #1D2024; --md-surface-container-high: #282B30; --md-surface-container-highest: #33363B;
+            --md-on-surface: #E2E2E6; --md-on-surface-variant: #C4C6D0;
+            --md-outline: #8E9099; --md-outline-variant: #44474E;
+            --md-console-bg: #070B10; --md-console-text: #4ADE80; --md-console-error: #FB7185;
         }
-        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif; }
+        [data-theme="light"] {
+            color-scheme: light;
+            --md-primary: #0B57D0; --md-on-primary: #FFFFFF;
+            --md-primary-container: #D3E3FD; --md-on-primary-container: #001D35;
+            --md-secondary: #625B71; --md-secondary-container: #E8DEF8; --md-on-secondary-container: #1D192B;
+            --md-tertiary: #7D5260; --md-on-tertiary: #FFFFFF; --md-tertiary-container: #FFD8E4; --md-on-tertiary-container: #31111D;
+            --md-error: #B3261E; --md-on-error: #FFFFFF; --md-error-container: #F9DEDC; --md-on-error-container: #410E0B;
+            --md-surface-dim: #D8DBE2; --md-surface: #F8F9FF;
+            --md-surface-container-lowest: #FFFFFF; --md-surface-container-low: #F2F3F9;
+            --md-surface-container: #ECEEF4; --md-surface-container-high: #E6E8EE; --md-surface-container-highest: #E0E2E9;
+            --md-on-surface: #1A1C1E; --md-on-surface-variant: #44474E;
+            --md-outline: #74777F; --md-outline-variant: #C4C6D0;
+            --md-console-bg: #0A0F14; --md-console-text: #4ADE80; --md-console-error: #FB7185;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
         body {
-            background:
-                radial-gradient(900px 480px at 15% -10%, rgba(56,189,248,.14), transparent 60%),
-                radial-gradient(800px 420px at 110% 0%, rgba(37,99,235,.12), transparent 55%),
-                var(--bg);
-            color: var(--text); display: flex; justify-content: center; padding: 28px 14px 40px; min-height: 100vh;
+            background: var(--md-surface-dim); color: var(--md-on-surface);
+            font-family: 'Inter', 'Noto Sans Bengali', 'Noto Sans Devanagari', system-ui, -apple-system, 'Segoe UI', sans-serif;
+            min-height: 100vh;
         }
-        .container { width: 100%; max-width: 720px; height: fit-content; background: linear-gradient(180deg, rgba(255,255,255,.025), rgba(255,255,255,0) 120px), var(--card); padding: 26px 26px 22px; border-radius: 20px; border: 1px solid var(--line); box-shadow: 0 24px 60px rgba(0,0,0,.55); }
-        .top-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
-        h2 { font-weight: 700; font-size: 21px; letter-spacing: -.01em; background: linear-gradient(90deg, #7dd3fc, #38bdf8 45%, #818cf8); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
-        .section-title { font-size: 12px; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; color: var(--muted); margin: 20px 0 10px; display: flex; align-items: center; gap: 10px; }
-        .section-title::after { content: ""; flex: 1; height: 1px; background: var(--line); }
-        .form-group { margin-bottom: 13px; }
-        .row { display: flex; gap: 12px; }
-        .col { flex: 1; min-width: 0; }
-        label { display: block; font-size: 12.5px; margin-bottom: 6px; color: var(--muted); font-weight: 600; }
-        input[type="text"], input[type="password"], textarea, select { width: 100%; padding: 11px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--card2); color: var(--text); font-size: 13.5px; outline: none; transition: border-color .15s, box-shadow .15s; }
-        input[type="file"] { width: 100%; font-size: 12.5px; color: var(--muted); background: var(--card2); border: 1px dashed var(--line); border-radius: 10px; padding: 9px 10px; cursor: pointer; }
-        textarea { resize: vertical; line-height: 1.5; }
-        input:focus, textarea:focus, select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(56,189,248,.16); }
-        ::placeholder { color: #5b6a82; }
-        .btn-row { display: flex; gap: 10px; margin-top: 14px; }
-        button { width: 100%; padding: 13px; background: linear-gradient(135deg, #0ea5e9, var(--accent2)); color: #fff; border: none; border-radius: 11px; font-size: 14.5px; font-weight: 600; cursor: pointer; transition: transform .12s, filter .15s, background .15s; box-shadow: 0 8px 20px rgba(14,165,233,.25); }
-        button:hover { filter: brightness(1.1); transform: translateY(-1px); }
-        button:active { transform: translateY(0); }
-        button:disabled { background: #263449; box-shadow: none; cursor: not-allowed; transform: none; filter: none; }
-        .btn-cancel { background: linear-gradient(135deg, #f43f5e, #be123c) !important; flex: 0.45; box-shadow: 0 8px 20px rgba(244,63,94,.22); }
-        .btn-cancel:hover { filter: brightness(1.1); }
-        .btn-logout { width: auto; padding: 7px 15px; background: transparent; border: 1px solid var(--line); margin: 0; font-size: 12px; box-shadow: none; color: var(--muted); }
-        .btn-logout:hover { color: var(--text); border-color: rgba(148,163,184,.4); filter: none; transform: none; }
-        .status-box { margin-top: 22px; background: var(--card2); border-radius: var(--radius); padding: 18px; border: 1px solid var(--line); }
-        .progress-title { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; margin-bottom: 7px; font-weight: 500; color: #dbe4f0; }
-        .progress-title span:first-child { overflow-wrap: anywhere; }
-        .progress-title span:last-child { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
-        .progress-bar-bg { width: 100%; height: 9px; background: rgba(148,163,184,.15); border-radius: 99px; overflow: hidden; margin-bottom: 15px; }
-        .progress-bar-fill { width: 0%; height: 100%; border-radius: 99px; background: linear-gradient(90deg, #38bdf8, #818cf8); transition: width .25s ease; }
-        .progress-bar-fill.upload { background: linear-gradient(90deg, #34d399, #10b981); }
-        .urls-wrap { position: relative; }
-        .urls-wrap textarea { padding-right: 36px; }
-        .clear-urls-btn { position: absolute; top: 7px; right: 7px; width: 24px; height: 24px; padding: 0; margin: 0; border-radius: 50%; background: rgba(148,163,184,.18); color: #e2e8f0; font-size: 13px; line-height: 24px; text-align: center; cursor: pointer; box-shadow: none; }
-        .clear-urls-btn:hover { background: var(--rose); filter: none; transform: none; }
-        .log-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 7px; }
-        .log-header span { font-size: 11.5px; color: var(--muted); font-weight: 700; letter-spacing: .07em; text-transform: uppercase; }
-        .clear-btn { background: transparent; color: var(--muted); border: 1px solid var(--line); padding: 4px 10px; border-radius: 7px; font-size: 11px; cursor: pointer; width: auto; margin: 0; box-shadow: none; }
-        .clear-btn:hover { color: var(--text); filter: none; transform: none; }
-        .log-box { height: 210px; background: #04060b; padding: 12px; border-radius: 10px; border: 1px solid rgba(148,163,184,.08); overflow-y: auto; font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; font-size: 12px; line-height: 1.55; color: #4ade80; }
+        .app { width: 100%; max-width: 480px; margin: 0 auto; padding: 0 16px 40px; }
+
+        /* Top app bar */
+        .appbar { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 8px; padding: 12px 0; background: var(--md-surface-dim); }
+        .brand { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; }
+        .logo { width: 40px; height: 40px; border-radius: 12px; background: var(--md-primary-container); color: var(--md-on-primary-container); display: flex; align-items: center; justify-content: center; flex: none; }
+        .logo svg { width: 24px; height: 24px; }
+        .app-title { font-size: 19px; font-weight: 700; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .icon-btn { width: 40px; height: 40px; border-radius: 50%; border: none; background: transparent; color: var(--md-on-surface-variant); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; flex: none; }
+        .icon-btn:hover { background: var(--md-surface-container-high); }
+        .icon-btn svg { width: 22px; height: 22px; }
+        .lang-chip { height: 40px; border-radius: 20px; border: 1px solid var(--md-outline-variant); background: var(--md-secondary-container); color: var(--md-on-secondary-container); font: 600 13px/1 inherit; padding: 0 8px; cursor: pointer; max-width: 108px; outline: none; }
+
+        /* Cards */
+        .card { background: var(--md-surface-container); border: 1px solid var(--md-outline-variant); border-radius: 20px; padding: 20px; margin-bottom: 16px; box-shadow: 0 1px 2px rgba(0,0,0,.18); }
+        .card-head { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
+        .card-head .ic { width: 36px; height: 36px; border-radius: 10px; background: var(--md-primary-container); color: var(--md-on-primary-container); display: flex; align-items: center; justify-content: center; flex: none; }
+        .card-head .ic svg { width: 20px; height: 20px; }
+        .card-head h3 { font-size: 16px; font-weight: 600; }
+        .card-head p { font-size: 12.5px; color: var(--md-on-surface-variant); margin-top: 2px; }
+
+        /* Fields */
+        .field { margin-bottom: 14px; }
+        .field:last-child { margin-bottom: 0; }
+        label.f-label { display: block; font-size: 12px; font-weight: 600; color: var(--md-on-surface-variant); margin-bottom: 6px; }
+        .input, select.input, textarea.input { width: 100%; padding: 13px 14px; font-size: 15px; color: var(--md-on-surface); background: var(--md-surface-container-highest); border: 1px solid var(--md-outline-variant); border-radius: 12px; outline: none; font-family: inherit; }
+        .input:focus { border-color: var(--md-primary); box-shadow: 0 0 0 1px var(--md-primary); }
+        .input::placeholder { color: var(--md-outline); }
+        select.input { appearance: none; -webkit-appearance: none; background-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="%238E9099"><path d="M7 10l5 5 5-5z"/></svg>'); background-repeat: no-repeat; background-position: right 12px center; padding-right: 38px; cursor: pointer; }
+        textarea.input { resize: vertical; line-height: 1.5; }
+        .hint { font-size: 12.5px; color: var(--md-on-surface-variant); margin-top: 6px; line-height: 1.45; }
+
+        /* Segmented mode control */
+        .seg { display: flex; border: 1px solid var(--md-outline); border-radius: 20px; overflow: hidden; }
+        .seg-btn { flex: 1; min-width: 0; padding: 10px 2px; background: transparent; border: none; border-right: 1px solid var(--md-outline); color: var(--md-on-surface); font: 600 12px/1.25 inherit; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 5px; }
+        .seg-btn:last-child { border-right: none; }
+        .seg-btn svg { width: 20px; height: 20px; }
+        .seg-btn.selected { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
+        .mode-desc { font-size: 12.5px; color: var(--md-on-surface-variant); margin-top: 10px; text-align: center; }
+
+        /* Switch */
+        .switch-row { display: flex; align-items: center; gap: 14px; cursor: pointer; }
+        .switch { position: relative; width: 52px; height: 32px; flex: none; }
+        .switch input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; z-index: 2; }
+        .switch .track { position: absolute; inset: 0; background: var(--md-surface-container-highest); border: 2px solid var(--md-outline); border-radius: 16px; transition: background .2s, border-color .2s; }
+        .switch .thumb { position: absolute; top: 50%; left: 5px; width: 18px; height: 18px; margin-top: -9px; border-radius: 50%; background: var(--md-outline); transition: transform .2s, background .2s; display: flex; align-items: center; justify-content: center; }
+        .switch .thumb svg { width: 13px; height: 13px; color: var(--md-primary); opacity: 0; transition: opacity .15s; }
+        .switch input:checked ~ .track { background: var(--md-primary); border-color: var(--md-primary); }
+        .switch input:checked ~ .thumb { transform: translateX(20px); background: var(--md-on-primary); }
+        .switch input:checked ~ .thumb svg { opacity: 1; }
+        .switch-label { font-size: 14px; font-weight: 500; flex: 1; }
+
+        /* Buttons */
+        .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 52px; padding: 12px 20px; border: none; border-radius: 26px; font: 600 15px/1.25 inherit; cursor: pointer; }
+        .btn svg { width: 20px; height: 20px; flex: none; }
+        .btn-filled { background: var(--md-primary); color: var(--md-on-primary); box-shadow: 0 2px 8px rgba(0,0,0,.25); }
+        .btn-filled:hover { filter: brightness(1.08); }
+        .btn-filled:disabled { background: var(--md-surface-container-high); color: var(--md-outline); box-shadow: none; cursor: not-allowed; }
+        .btn-tonal { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
+        .btn-tonal:disabled { opacity: .45; cursor: not-allowed; }
+        .btn-text { background: transparent; color: var(--md-primary); min-height: 44px; width: auto; padding: 10px 18px; }
+        .btn-text.danger { color: var(--md-error); }
+        .actions { display: flex; gap: 12px; margin: 4px 0 16px; }
+        .actions .btn-filled { flex: 1.6; }
+        .actions .btn-tonal { flex: 1; }
+
+        /* Progress */
+        .progress-row { margin-bottom: 14px; }
+        .progress-head { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; font-weight: 500; margin-bottom: 6px; }
+        .progress-head .lbl { overflow-wrap: anywhere; }
+        .progress-head .pct { color: var(--md-on-surface-variant); font-variant-numeric: tabular-nums; white-space: nowrap; }
+        .meter { height: 8px; border-radius: 4px; background: var(--md-surface-container-highest); overflow: hidden; }
+        .meter > div { height: 100%; width: 0%; border-radius: 4px; background: var(--md-primary); transition: width .25s ease; }
+        .meter.up > div { background: var(--md-tertiary); }
+
+        /* Logs */
+        .log-head { display: flex; justify-content: space-between; align-items: center; margin: 4px 0 8px; }
+        .log-head span { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--md-on-surface-variant); }
+        .mini-btn { width: auto; min-height: 0; padding: 6px 12px; border-radius: 14px; border: 1px solid var(--md-outline-variant); background: transparent; color: var(--md-on-surface-variant); font: 600 12px/1 inherit; cursor: pointer; }
+        .log-box { height: 210px; background: var(--md-console-bg); border-radius: 12px; border: 1px solid rgba(255,255,255,.06); padding: 12px; overflow-y: auto; font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; font-size: 12px; line-height: 1.55; color: var(--md-console-text); }
         .log-box::-webkit-scrollbar { width: 8px; }
-        .log-box::-webkit-scrollbar-thumb { background: #1e293b; border-radius: 4px; }
-        .error { color: #fb7185 !important; }
+        .log-box::-webkit-scrollbar-thumb { background: #2a2f36; border-radius: 4px; }
+        .log-box .error { color: var(--md-console-error) !important; }
+
+        /* Misc */
+        .urls-wrap { position: relative; }
+        .urls-wrap textarea { padding-right: 42px; }
+        .urls-wrap .icon-btn.small { position: absolute; top: 8px; right: 8px; width: 28px; height: 28px; background: var(--md-surface-container-high); }
+        .urls-wrap .icon-btn.small svg { width: 16px; height: 16px; }
+        .file-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+        .file-row .file-hint { font-size: 13px; color: var(--md-on-surface-variant); }
+        input[type="file"].file-input { flex: 1; min-width: 0; font-size: 12.5px; color: var(--md-on-surface-variant); background: var(--md-surface-container-highest); border: 1px dashed var(--md-outline-variant); border-radius: 12px; padding: 9px 10px; cursor: pointer; }
+        .file-name { font-size: 12px; color: var(--md-on-surface-variant); }
+        .danger-zone { text-align: center; margin-top: 4px; }
+        .foot { text-align: center; font-size: 12px; color: var(--md-outline); margin-top: 18px; }
         .hidden { display: none !important; }
-        .auth-toggle { text-align: center; font-size: 13px; margin-top: 15px; color: var(--accent); cursor: pointer; }
+        .auth-card { margin-top: 24px; }
+        .auth-logo { width: 64px; height: 64px; border-radius: 20px; background: var(--md-primary-container); color: var(--md-on-primary-container); display: flex; align-items: center; justify-content: center; margin: 8px auto 16px; }
+        .auth-logo svg { width: 34px; height: 34px; }
+        .auth-title { text-align: center; font-size: 22px; font-weight: 700; margin-bottom: 20px; }
+        .auth-toggle { text-align: center; font-size: 13.5px; margin-top: 16px; color: var(--md-primary); cursor: pointer; font-weight: 500; }
         .auth-toggle:hover { text-decoration: underline; }
-        .checkbox-container { display: flex; align-items: center; gap: 9px; margin-top: 13px; background: var(--card2); padding: 11px 12px; border-radius: 10px; border: 1px solid var(--line); }
-        .checkbox-container input { width: 17px; height: 17px; accent-color: var(--accent); cursor: pointer; }
-        .checkbox-container label { margin: 0; cursor: pointer; color: #dbe4f0; font-size: 13px; font-weight: 500; }
-        .footer-kill { margin-top: 24px; padding-top: 16px; border-top: 1px dashed var(--line); text-align: center; }
-        .btn-kill { background: transparent !important; border: 1px solid var(--line); width: auto; padding: 8px 18px; font-size: 12px; margin: 0; color: var(--muted); box-shadow: none; }
-        .btn-kill:hover { background: #dc2626 !important; border-color: #dc2626; color: #fff; filter: none; transform: none; }
-        @media (max-width: 640px) {
-            body { padding: 14px 8px 28px; }
-            .container { padding: 19px 15px 16px; border-radius: 16px; }
-            .row { flex-direction: column; gap: 0; }
-            h2 { font-size: 18px; }
-            .btn-row { flex-direction: column; }
-            .btn-cancel { flex: 1; }
-            .log-box { height: 180px; }
-        }
     </style>
 </head>
 <body>
-    <div class="container">
+    <div class="app">
+        <header class="appbar">
+            <div class="brand">
+                <span class="logo"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M19.35 10.04C18.67 6.59 15.64 4 12 4 9.11 4 6.6 5.64 5.35 8.04 2.34 8.36 0 10.91 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96zM14 13v4h-4v-4H7l5-5 5 5h-3z"/></svg></span>
+                <span class="app-title" data-i18n="app.title">Universal Cloud Uploader</span>
+            </div>
+            <select id="lang_select" class="lang-chip" aria-label="Language" onchange="setLang(this.value)">
+                <option value="en">English</option>
+                <option value="bn">বাংলা</option>
+                <option value="hi">हिन्दी</option>
+            </select>
+            <button id="theme_btn" class="icon-btn" onclick="toggleTheme()" aria-label="Theme">
+                <span id="icon_moon"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3c-4.97 0-9 4.03-9 9s4.03 9 9 9 9-4.03 9-9c0-.46-.04-.92-.1-1.36-.98 1.37-2.58 2.26-4.4 2.26-3.03 0-5.5-2.47-5.5-5.5 0-1.82.89-3.42 2.26-4.4-.44-.06-.9-.1-1.36-.1z"/></svg></span>
+                <span id="icon_sun" class="hidden"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 7c-2.76 0-5 2.24-5 5s2.24 5 5 5 5-2.24 5-5-2.24-5-5-5zM2 13h2c.55 0 1-.45 1-1s-.45-1-1-1H2c-.55 0-1 .45-1 1s.45 1 1 1zm18 0h2c.55 0 1-.45 1-1s-.45-1-1-1h-2c-.55 0-1 .45-1 1s.45 1 1 1zM11 2v2c0 .55.45 1 1 1s1-.45 1-1V2c0-.55-.45-1-1-1s-1 .45-1 1zm0 18v2c0 .55.45 1 1 1s1-.45 1-1v-2c0-.55-.45-1-1-1s-1 .45-1 1zM5.99 4.58c-.39-.39-1.03-.39-1.41 0-.39.39-.39 1.03 0 1.41l1.06 1.06c.39.39 1.03.39 1.41 0s.39-1.03 0-1.41L5.99 4.58zm12.37 12.37c-.39-.39-1.03-.39-1.41 0-.39.39-.39 1.03 0 1.41l1.06 1.06c.39.39 1.03.39 1.41 0 .39-.39.39-1.03 0-1.41l-1.06-1.06zm1.06-10.96c.39-.39.39-1.03 0-1.41-.39-.39-1.03-.39-1.41 0l-1.06 1.06c-.39.39-.39 1.03 0 1.41s1.03.39 1.41 0l1.06-1.06zM7.05 18.36c.39-.39.39-1.03 0-1.41-.39-.39-1.03-.39-1.41 0l-1.06 1.06c-.39.39-.39 1.03 0 1.41s1.03.39 1.41 0l1.06-1.06z"/></svg></span>
+            </button>
+            <button id="logout_btn" class="icon-btn hidden" onclick="logout()" aria-label="Logout"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M17 7l-1.41 1.41L18.17 11H8v2h10.17l-2.58 2.58L17 17l5-5zM4 5h8V3H4c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h8v-2H4V5z"/></svg></button>
+        </header>
+
+        <main>
         <!-- Auth Section -->
-        <div id="auth_section">
-            <h2 id="auth_title" style="margin-bottom: 18px; text-align: center;">Account Login</h2>
-            <div class="form-group">
-                <label>Username</label>
-                <input type="text" id="auth_user" placeholder="Enter username">
+        <section id="auth_section" class="card auth-card">
+            <div class="auth-logo"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M19.35 10.04C18.67 6.59 15.64 4 12 4 9.11 4 6.6 5.64 5.35 8.04 2.34 8.36 0 10.91 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96zM14 13v4h-4v-4H7l5-5 5 5h-3z"/></svg></div>
+            <h2 class="auth-title" id="auth_title" data-i18n="auth.title.login">Account Login</h2>
+            <div class="field">
+                <label class="f-label" data-i18n="auth.username">Username</label>
+                <input type="text" class="input" id="auth_user" data-i18n-ph="auth.username.ph" placeholder="Enter username">
             </div>
-            <div class="form-group">
-                <label>Password</label>
-                <input type="password" id="auth_pass" placeholder="Enter password">
+            <div class="field">
+                <label class="f-label" data-i18n="auth.password">Password</label>
+                <input type="password" class="input" id="auth_pass" data-i18n-ph="auth.password.ph" placeholder="Enter password">
             </div>
-            <button id="auth_btn" onclick="handleAuth()">Login</button>
-            <div class="auth-toggle" onclick="toggleAuthMode()" id="auth_toggle_text">Don't have an account? Register here</div>
-        </div>
+            <button class="btn btn-filled" id="auth_btn" onclick="handleAuth()" data-i18n="auth.login">Login</button>
+            <div class="auth-toggle" onclick="toggleAuthMode()" id="auth_toggle_text" data-i18n="auth.toRegister">Don&apos;t have an account? Register here</div>
+        </section>
 
         <!-- Dashboard Section -->
-        <div id="dashboard_section" class="hidden">
-            <div class="top-bar">
-                <h2>⚡ Universal Cloud Uploader</h2>
-                <button class="btn-logout" onclick="logout()">Logout</button>
-            </div>
-            
-            <div class="section-title">🔐 Telegram Connection</div>
-            <div class="row">
-                <div class="col form-group"><label>Telegram API ID</label><input type="text" id="api_id" placeholder="e.g. 1234567"></div>
-                <div class="col form-group"><label>Telegram API HASH</label><input type="text" id="api_hash" placeholder="e.g. a8659b627..."></div>
-            </div>
-            <div class="row">
-                <div class="col form-group"><label>Bot Token</label><input type="text" id="bot_token" placeholder="e.g. 123456:ABC-DEF..."></div>
-                <div class="col form-group"><label>Target Channel / Group ID</label><input type="text" id="chat_id" placeholder="@mychannel or -100xxxxxxxxxx"></div>
+        <section id="dashboard_section" class="hidden">
+            <div class="card">
+                <div class="card-head">
+                    <span class="ic"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg></span>
+                    <div><h3 data-i18n="sec.telegram">Telegram Connection</h3><p data-i18n="sec.telegram.sub">Where your files will be sent</p></div>
+                </div>
+                <div class="field"><label class="f-label" data-i18n="f.api_id">Telegram API ID</label><input type="text" class="input" id="api_id" placeholder="e.g. 1234567"></div>
+                <div class="field"><label class="f-label" data-i18n="f.api_hash">Telegram API HASH</label><input type="text" class="input" id="api_hash" placeholder="e.g. a8659b627..."></div>
+                <div class="field"><label class="f-label" data-i18n="f.bot_token">Bot Token</label><input type="text" class="input" id="bot_token" placeholder="e.g. 123456:ABC-DEF..."></div>
+                <div class="field"><label class="f-label" data-i18n="f.chat_id">Target Channel / Group ID</label><input type="text" class="input" id="chat_id" placeholder="@mychannel or -100xxxxxxxxxx"></div>
             </div>
 
-            <!-- Conversion Options -->
-            <div class="section-title">🎛️ Conversion Options</div>
-            <div class="row">
-                <div class="col form-group">
-                    <label>Upload Mode / Action</label>
-                    <select id="upload_mode" onchange="toggleFormatOptions()">
-                        <option value="original">📦 Original File (No Conversion / Fast)</option>
-                        <option value="video">🎥 Convert Video (Resolution Scaling)</option>
-                        <option value="audio">🎵 Convert Audio (Extract to MP3)</option>
-                        <option value="yt_audio">🎵 YouTube Audio Only (No Conversion — .m4a/.webm)</option>
+            <div class="card">
+                <div class="card-head">
+                    <span class="ic"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 17v2h6v-2H3zm0-4v2h10v-2H3zm0-4v2h14V9H3zm16 0v2h2v-2h-2zm0 4v2h2v-2h-2zm0 4v2h2v-2h-2z"/></svg></span>
+                    <div><h3 data-i18n="sec.mode">Conversion Options</h3><p data-i18n="sec.mode.sub">Pick what to do with each file</p></div>
+                </div>
+                <div class="seg" role="group" aria-label="Upload mode">
+                    <button type="button" class="seg-btn selected" data-mode="original" onclick="setMode('original')"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 2c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V8l-6-6H6zm7 7V3.5L18.5 9H13z"/></svg><span data-i18n="mode.original">Original</span></button>
+                    <button type="button" class="seg-btn" data-mode="video" onclick="setMode('video')"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M17 10.5V7c0-.55-.45-1-1-1H4c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h12c.55 0 1-.45 1-1v-3.5l4 4v-11l-4 4z"/></svg><span data-i18n="mode.video">Video</span></button>
+                    <button type="button" class="seg-btn" data-mode="audio" onclick="setMode('audio')"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/></svg><span data-i18n="mode.audio">MP3 Audio</span></button>
+                    <button type="button" class="seg-btn" data-mode="yt_audio" onclick="setMode('yt_audio')"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 14.5v-9l6 4.5-6 4.5z"/></svg><span data-i18n="mode.yt_audio">YT Audio</span></button>
+                </div>
+                <p class="mode-desc" id="mode_desc" data-i18n="mode.original.sub">No conversion — fastest</p>
+                <select id="upload_mode" class="hidden" onchange="toggleFormatOptions()">
+                    <option value="original" data-i18n="mode.original">Original</option>
+                    <option value="video" data-i18n="mode.video">Video</option>
+                    <option value="audio" data-i18n="mode.audio">MP3 Audio</option>
+                    <option value="yt_audio" data-i18n="mode.yt_audio">YT Audio</option>
+                </select>
+                <div class="field hidden" id="video_quality_group" style="margin-top:14px;">
+                    <label class="f-label" data-i18n="f.video_quality">Target Video Resolution</label>
+                    <select class="input" id="video_quality">
+                        <option value="1080" data-i18n="vq.1080">1080p (Full HD)</option>
+                        <option value="720" data-i18n="vq.720">720p (HD)</option>
+                        <option value="480" data-i18n="vq.480">480p (SD)</option>
+                        <option value="360" data-i18n="vq.360">360p (Low)</option>
+                        <option value="260" data-i18n="vq.260">260p (Ultra Low)</option>
                     </select>
                 </div>
-                <div class="col form-group hidden" id="video_quality_group">
-                    <label>Target Video Resolution</label>
-                    <select id="video_quality">
-                        <option value="1080">1080p (Full HD)</option>
-                        <option value="720">720p (HD)</option>
-                        <option value="480">480p (SD)</option>
-                        <option value="360">360p (Low - Reduced Size)</option>
-                        <option value="260">260p (Ultra Low - Data Saver)</option>
-                    </select>
-                </div>
-                <div class="col form-group hidden" id="audio_quality_group">
-                    <label>Audio Bitrate</label>
-                    <select id="audio_quality">
-                        <option value="320k">320 kbps (Studio Quality)</option>
-                        <option value="256k">256 kbps (High Quality)</option>
-                        <option value="192k">192 kbps (Standard Clear)</option>
-                        <option value="128k">128 kbps (Good Crisp)</option>
-                        <option value="96k">96 kbps (Compact Size)</option>
-                        <option value="64k">64 kbps (Small — Voice &amp; Light Music)</option>
-                        <option value="48k">48 kbps (Podcast / Voice — Mono)</option>
-                        <option value="32k">32 kbps (Podcast — Data Saver, Mono)</option>
-                        <option value="24k">24 kbps (Voice — Ultra Saver, Mono)</option>
-                        <option value="16k">16 kbps (Voice Only — Maximum Compression, Mono)</option>
+                <div class="field hidden" id="audio_quality_group" style="margin-top:14px;">
+                    <label class="f-label" data-i18n="f.audio_quality">Audio Bitrate</label>
+                    <select class="input" id="audio_quality">
+                        <option value="320k" data-i18n="aq.320k">320 kbps (Studio Quality)</option>
+                        <option value="256k" data-i18n="aq.256k">256 kbps (High Quality)</option>
+                        <option value="192k" data-i18n="aq.192k">192 kbps (Standard)</option>
+                        <option value="128k" data-i18n="aq.128k">128 kbps (Good)</option>
+                        <option value="96k" data-i18n="aq.96k">96 kbps (Compact)</option>
+                        <option value="64k" data-i18n="aq.64k">64 kbps (Small — Voice)</option>
+                        <option value="48k" data-i18n="aq.48k">48 kbps (Podcast / Voice)</option>
+                        <option value="32k" data-i18n="aq.32k">32 kbps (Podcast — Data Saver)</option>
+                        <option value="24k" data-i18n="aq.24k">24 kbps (Voice — Ultra Saver)</option>
+                        <option value="16k" data-i18n="aq.16k">16 kbps (Voice Only — Max Compression)</option>
                     </select>
                 </div>
             </div>
 
-            <div class="section-title">🔗 Links &amp; Extras</div>
-            <div class="form-group">
-                <label>Download URLs (Enter one link per line)</label>
-                <div class="urls-wrap">
-                    <textarea id="file_urls" rows="4" placeholder="https://example.com/movie.mp4&#10;https://drive.google.com/file/d/...&#10;https://streamingsite.com/video.mkv"></textarea>
-                    <button type="button" class="clear-urls-btn" title="Clear all links" onclick="clearUrls()">&#10005;</button>
+            <div class="card">
+                <div class="card-head">
+                    <span class="ic"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z"/></svg></span>
+                    <div><h3 data-i18n="sec.links">Links &amp; Extras</h3><p data-i18n="sec.links.sub">Paste links, proxy and cookies</p></div>
+                </div>
+                <div class="field">
+                    <label class="f-label" data-i18n="f.urls">Download URLs (one link per line)</label>
+                    <div class="urls-wrap">
+                        <textarea class="input" id="file_urls" rows="4" data-i18n-ph="f.urls.ph" placeholder="https://example.com/movie.mp4&#10;https://drive.google.com/file/d/...&#10;https://streamingsite.com/video.mkv"></textarea>
+                        <button type="button" class="icon-btn small" title="Clear all links" onclick="clearUrls()"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg></button>
+                    </div>
+                </div>
+                <div class="field">
+                    <label class="f-label" data-i18n="f.proxy">Proxy URL (optional)</label>
+                    <input type="text" class="input" id="proxy_url" data-i18n-ph="f.proxy.ph" placeholder="http://user:pass@host:port (leave empty for none)">
+                </div>
+                <div class="field">
+                    <label class="f-label" data-i18n="f.cookies">Cookies.txt content (optional)</label>
+                    <textarea class="input" id="cookies_text" rows="3" data-i18n-ph="f.cookies.ph" placeholder="Paste Netscape-format cookies.txt content here. It is used only for this run and is never saved."></textarea>
+                    <p class="hint" data-i18n="f.cookies.hint">For sites that need sign-in or age confirmation in a browser first</p>
+                    <div class="file-row">
+                        <span class="file-hint" data-i18n="f.cookies.file">...or upload the file instead:</span>
+                        <input type="file" class="file-input" id="cookies_file" accept=".txt,text/plain" onchange="loadCookiesFile(this)">
+                    </div>
+                    <span class="file-name" id="cookies_file_name"></span>
                 </div>
             </div>
 
-            <div class="form-group">
-                <label>Proxy URL (optional — only if a site blocks the server IP)</label>
-                <input type="text" id="proxy_url" placeholder="http://user:pass@host:port (leave empty for none)">
-            </div>
-            <div class="form-group">
-                <label>Cookies.txt content (optional — for sites that need sign-in or age confirmation in a browser first)</label>
-                <textarea id="cookies_text" rows="3" placeholder="Paste Netscape-format cookies.txt content here. It is used only for this run and is never saved."></textarea>
-                <div style="margin-top:6px;">
-                    <span style="font-size:13px;">...or upload the file instead:</span>
-                    <input type="file" id="cookies_file" accept=".txt,text/plain" onchange="loadCookiesFile(this)">
-                    <span id="cookies_file_name" style="font-size:12px; opacity:0.8;"></span>
-                </div>
+            <div class="card">
+                <label class="switch-row" for="auto_shutdown">
+                    <span class="switch"><input type="checkbox" id="auto_shutdown"><span class="track"></span><span class="thumb"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg></span></span>
+                    <span class="switch-label" data-i18n="f.shutdown">Auto-shutdown workflow when all uploads are finished</span>
+                </label>
             </div>
 
-            <div class="checkbox-container">
-                <input type="checkbox" id="auto_shutdown">
-                <label for="auto_shutdown">🛑 Auto-shutdown workflow when all uploads are finished</label>
+            <div class="actions">
+                <button class="btn btn-filled" id="startBtn" onclick="startProcess()"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M9 16h6v-6h4l-7-7-7 7h4v6zm-4 2h14v2H5v-2z"/></svg><span data-i18n="btn.start">Start Processing &amp; Upload</span></button>
+                <button class="btn btn-tonal" id="cancelBtn" onclick="cancelCurrentTask()" disabled><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm5 13.59L15.59 17 12 13.41 8.41 17 7 15.59 10.59 12 7 8.41 8.41 7 12 10.59 15.59 7 17 8.41 13.41 12 17 15.59z"/></svg><span data-i18n="btn.cancel">Cancel Task</span></button>
             </div>
 
-            <div class="btn-row">
-                <button id="startBtn" onclick="startProcess()" style="flex: 1;">🚀 Start Processing & Upload</button>
-                <button id="cancelBtn" class="btn-cancel" onclick="cancelCurrentTask()" disabled>🛑 Cancel Task</button>
-            </div>
-
-            <!-- Progress Box -->
-            <div class="status-box">
-                <div class="progress-title">
-                    <span id="task_label">Overall: Idle</span>
-                    <span id="percent_text">0%</span>
+            <div class="card">
+                <div class="progress-row">
+                    <div class="progress-head"><span class="lbl" id="task_label" data-i18n="status.overallIdle">Overall: Idle</span><span class="pct" id="percent_text">0%</span></div>
+                    <div class="meter"><div id="progress_bar"></div></div>
                 </div>
-                <div class="progress-bar-bg">
-                    <div class="progress-bar-fill" id="progress_bar"></div>
+                <div class="progress-row">
+                    <div class="progress-head"><span class="lbl" id="dl_label" data-i18n="status.downloadIdle">Download / Convert: Idle</span><span class="pct" id="dl_percent">0%</span></div>
+                    <div class="meter"><div id="dl_bar"></div></div>
                 </div>
-                <div class="progress-title">
-                    <span id="dl_label">Download/Convert: Idle</span>
-                    <span id="dl_percent">0%</span>
+                <div class="progress-row">
+                    <div class="progress-head"><span class="lbl" id="up_label" data-i18n="status.uploadIdle">Upload: Idle</span><span class="pct" id="up_percent">0%</span></div>
+                    <div class="meter up"><div id="up_bar"></div></div>
                 </div>
-                <div class="progress-bar-bg">
-                    <div class="progress-bar-fill" id="dl_bar"></div>
-                </div>
-                <div class="progress-title">
-                    <span id="up_label">Upload: Idle</span>
-                    <span id="up_percent">0%</span>
-                </div>
-                <div class="progress-bar-bg" style="margin-bottom: 14px;">
-                    <div class="progress-bar-fill upload" id="up_bar"></div>
-                </div>
-                <div class="log-header">
-                    <span>Live Console Output</span>
-                    <button class="clear-btn" onclick="clearLogs()">Clear Logs</button>
+                <div class="log-head">
+                    <span data-i18n="log.title">Live Console Output</span>
+                    <button class="mini-btn" onclick="clearLogs()" data-i18n="log.clear">Clear Logs</button>
                 </div>
                 <div class="log-box" id="logs"></div>
             </div>
 
-            <!-- Footer Kill Switch -->
-            <div class="footer-kill">
-                <button class="btn-kill" onclick="killWorkflow()">⚡ Kill Entire GitHub Actions Workflow</button>
+            <div class="danger-zone">
+                <button class="btn btn-text danger" onclick="killWorkflow()"><svg viewBox="0 0 24 24" fill="currentColor" style="width:18px;height:18px;vertical-align:-4px;margin-right:6px;"><path d="M13 3h-2v10h2V3zm4.83 2.17l-1.42 1.42C17.99 7.86 19 9.81 19 12c0 3.87-3.13 7-7 7s-7-3.13-7-7c0-2.19 1.01-4.14 2.58-5.42L6.17 5.17C4.23 6.82 3 9.26 3 12c0 4.97 4.03 9 9 9s9-4.03 9-9c0-2.74-1.23-5.18-3.17-6.83z"/></svg><span data-i18n="btn.kill">Kill Entire GitHub Actions Workflow</span></button>
             </div>
-        </div>
+            <p class="foot">Universal Cloud Uploader &middot; Material 3</p>
+        </section>
+        </main>
     </div>
 
     <script>
         let isLoginMode = true;
         let ws;
+        let currentLang = 'en';
+
+        /* Safe localStorage (may be unavailable on file:// or private mode) */
+        function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+        function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+        function lsDel(k) { try { localStorage.removeItem(k); } catch (e) {} }
+
+        /* ---- i18n: English / Bengali / Hindi ---- */
+        const I18N = {
+        en: {
+            'app.title': 'Universal Cloud Uploader',
+            'auth.title.login': 'Account Login', 'auth.title.register': 'Create an Account',
+            'auth.username': 'Username', 'auth.username.ph': 'Enter username',
+            'auth.password': 'Password', 'auth.password.ph': 'Enter password',
+            'auth.login': 'Login', 'auth.register': 'Register',
+            'auth.toRegister': "Don't have an account? Register here",
+            'auth.toLogin': 'Already have an account? Login here',
+            'sec.telegram': 'Telegram Connection', 'sec.telegram.sub': 'Where your files will be sent',
+            'f.api_id': 'Telegram API ID', 'f.api_hash': 'Telegram API HASH',
+            'f.bot_token': 'Bot Token', 'f.chat_id': 'Target Channel / Group ID',
+            'sec.mode': 'Conversion Options', 'sec.mode.sub': 'Pick what to do with each file',
+            'mode.original': 'Original', 'mode.original.sub': 'No conversion — fastest',
+            'mode.video': 'Video', 'mode.video.sub': 'Scale the video to a smaller resolution',
+            'mode.audio': 'MP3 Audio', 'mode.audio.sub': 'Extract the audio track as MP3',
+            'mode.yt_audio': 'YT Audio', 'mode.yt_audio.sub': 'YouTube audio only, no conversion (.m4a/.webm)',
+            'f.video_quality': 'Target Video Resolution',
+            'vq.1080': '1080p (Full HD)', 'vq.720': '720p (HD)', 'vq.480': '480p (SD)',
+            'vq.360': '360p (Low)', 'vq.260': '260p (Ultra Low)',
+            'f.audio_quality': 'Audio Bitrate',
+            'aq.320k': '320 kbps (Studio Quality)', 'aq.256k': '256 kbps (High Quality)',
+            'aq.192k': '192 kbps (Standard)', 'aq.128k': '128 kbps (Good)',
+            'aq.96k': '96 kbps (Compact)', 'aq.64k': '64 kbps (Small — Voice)',
+            'aq.48k': '48 kbps (Podcast / Voice)', 'aq.32k': '32 kbps (Podcast — Data Saver)',
+            'aq.24k': '24 kbps (Voice — Ultra Saver)', 'aq.16k': '16 kbps (Voice Only — Max Compression)',
+            'sec.links': 'Links & Extras', 'sec.links.sub': 'Paste links, proxy and cookies',
+            'f.urls': 'Download URLs (one link per line)',
+            'f.urls.ph': 'https://example.com/movie.mp4&#10;https://drive.google.com/file/d/...&#10;https://streamingsite.com/video.mkv',
+            'f.proxy': 'Proxy URL (optional)', 'f.proxy.ph': 'http://user:pass@host:port (leave empty for none)',
+            'f.cookies': 'Cookies.txt content (optional)',
+            'f.cookies.ph': 'Paste Netscape-format cookies.txt content here. It is used only for this run and is never saved.',
+            'f.cookies.hint': 'For sites that need sign-in or age confirmation in a browser first',
+            'f.cookies.file': '...or upload the file instead:',
+            'f.shutdown': 'Auto-shutdown workflow when all uploads are finished',
+            'btn.start': 'Start Processing & Upload', 'btn.cancel': 'Cancel Task',
+            'btn.kill': 'Kill Entire GitHub Actions Workflow',
+            'status.overallIdle': 'Overall: Idle', 'status.downloadIdle': 'Download / Convert: Idle',
+            'status.uploadIdle': 'Upload: Idle',
+            'log.title': 'Live Console Output', 'log.clear': 'Clear Logs',
+            'stage.download': 'Download / Convert', 'stage.upload': 'Upload',
+            'alert.auth': 'Please enter both username and password!',
+            'alert.registered': 'Account created successfully! Please login.',
+            'alert.authError': 'Authentication error!',
+            'alert.connFailed': 'Connection failed: ',
+            'alert.fillAll': 'Please fill in all configuration fields!',
+            'confirm.cancel': 'Are you sure you want to cancel the running task?',
+            'confirm.kill': 'Are you sure you want to kill the entire GitHub Actions runner?',
+            'alert.killed': 'Workflow stopped successfully!',
+            'cookies.loaded': 'Loaded: {name} (used only for this run)'
+        },
+        bn: {
+            'app.title': 'ইউনিভার্সাল ক্লাউড আপলোডার',
+            'auth.title.login': 'অ্যাকাউন্ট লগইন', 'auth.title.register': 'অ্যাকাউন্ট তৈরি করুন',
+            'auth.username': 'ইউজারনেম', 'auth.username.ph': 'ইউজারনেম লিখুন',
+            'auth.password': 'পাসওয়ার্ড', 'auth.password.ph': 'পাসওয়ার্ড লিখুন',
+            'auth.login': 'লগইন', 'auth.register': 'রেজিস্টার',
+            'auth.toRegister': 'অ্যাকাউন্ট নেই? এখানে রেজিস্টার করুন',
+            'auth.toLogin': 'অ্যাকাউন্ট আছে? এখানে লগইন করুন',
+            'sec.telegram': 'টেলিগ্রাম সংযোগ', 'sec.telegram.sub': 'আপনার ফাইল যেখানে পাঠানো হবে',
+            'f.api_id': 'টেলিগ্রাম API ID', 'f.api_hash': 'টেলিগ্রাম API HASH',
+            'f.bot_token': 'বট টোকেন', 'f.chat_id': 'টার্গেট চ্যানেল / গ্রুপ ID',
+            'sec.mode': 'কনভার্সন অপশন', 'sec.mode.sub': 'প্রতিটি ফাইলের সাথে কী করবেন বেছে নিন',
+            'mode.original': 'অরিজিনাল', 'mode.original.sub': 'কনভার্সন ছাড়া — সবচেয়ে দ্রুত',
+            'mode.video': 'ভিডিও', 'mode.video.sub': 'ভিডিও ছোট রেজোলিউশনে নামান',
+            'mode.audio': 'MP3 অডিও', 'mode.audio.sub': 'অডিও ট্র্যাক MP3 হিসেবে নিন',
+            'mode.yt_audio': 'YT অডিও', 'mode.yt_audio.sub': 'শুধু YouTube অডিও, কনভার্সন ছাড়া (.m4a/.webm)',
+            'f.video_quality': 'টার্গেট ভিডিও রেজোলিউশন',
+            'vq.1080': '1080p (ফুল HD)', 'vq.720': '720p (HD)', 'vq.480': '480p (SD)',
+            'vq.360': '360p (লো)', 'vq.260': '260p (আল্ট্রা লো)',
+            'f.audio_quality': 'অডিও বিটরেট',
+            'aq.320k': '320 kbps (স্টুডিও কোয়ালিটি)', 'aq.256k': '256 kbps (হাই কোয়ালিটি)',
+            'aq.192k': '192 kbps (স্ট্যান্ডার্ড)', 'aq.128k': '128 kbps (ভালো)',
+            'aq.96k': '96 kbps (কমপ্যাক্ট)', 'aq.64k': '64 kbps (ছোট — ভয়েস)',
+            'aq.48k': '48 kbps (পডকাস্ট / ভয়েস)', 'aq.32k': '32 kbps (পডকাস্ট — ডেটা সেভার)',
+            'aq.24k': '24 kbps (ভয়েস — আল্ট্রা সেভার)', 'aq.16k': '16 kbps (শুধু ভয়েস — সর্বোচ্চ কমপ্রেশন)',
+            'sec.links': 'লিংক ও অতিরিক্ত', 'sec.links.sub': 'লিংক, প্রক্সি ও কুকিজ দিন',
+            'f.urls': 'ডাউনলোড URL (প্রতি লাইনে একটি লিংক)',
+            'f.urls.ph': 'https://example.com/movie.mp4&#10;https://drive.google.com/file/d/...&#10;https://streamingsite.com/video.mkv',
+            'f.proxy': 'প্রক্সি URL (ঐচ্ছিক)', 'f.proxy.ph': 'http://user:pass@host:port (খালি রাখলে চলবে)',
+            'f.cookies': 'Cookies.txt কন্টেন্ট (ঐচ্ছিক)',
+            'f.cookies.ph': 'এখানে Netscape-ফরম্যাটের cookies.txt কন্টেন্ট পেস্ট করুন। শুধু এই রানের জন্য ব্যবহার হবে, সেভ হবে না।',
+            'f.cookies.hint': 'যেসব সাইটে আগে ব্রাউজারে সাইন-ইন বা বয়স যাচাই লাগে',
+            'f.cookies.file': '...অথবা ফাইল আপলোড করুন:',
+            'f.shutdown': 'সব আপলোড শেষ হলে workflow বন্ধ করে দাও',
+            'btn.start': 'প্রসেস ও আপলোড শুরু করুন', 'btn.cancel': 'টাস্ক বাতিল',
+            'btn.kill': 'পুরো GitHub Actions Workflow বন্ধ করুন',
+            'status.overallIdle': 'মোট: অলস', 'status.downloadIdle': 'ডাউনলোড / কনভার্ট: অলস',
+            'status.uploadIdle': 'আপলোড: অলস',
+            'log.title': 'লাইভ কনসোল আউটপুট', 'log.clear': 'লগ মুছুন',
+            'stage.download': 'ডাউনলোড / কনভার্ট', 'stage.upload': 'আপলোড',
+            'alert.auth': 'ইউজারনেম ও পাসওয়ার্ড দুটোই লিখুন!',
+            'alert.registered': 'অ্যাকাউন্ট তৈরি হয়েছে! লগইন করুন।',
+            'alert.authError': 'অথেনটিকেশন সমস্যা!',
+            'alert.connFailed': 'সংযোগ ব্যর্থ: ',
+            'alert.fillAll': 'সব কনফিগারেশন ফিল্ড পূরণ করুন!',
+            'confirm.cancel': 'চলমান টাস্ক বাতিল করতে চান?',
+            'confirm.kill': 'পুরো GitHub Actions runner বন্ধ করতে চান?',
+            'alert.killed': 'Workflow সফলভাবে বন্ধ হয়েছে!',
+            'cookies.loaded': 'লোড হয়েছে: {name} (শুধু এই রানের জন্য)'
+        },
+        hi: {
+            'app.title': 'यूनिवर्सल क्लाउड अपलोडर',
+            'auth.title.login': 'खाता लॉगिन', 'auth.title.register': 'खाता बनाएँ',
+            'auth.username': 'उपयोगकर्ता नाम', 'auth.username.ph': 'उपयोगकर्ता नाम लिखें',
+            'auth.password': 'पासवर्ड', 'auth.password.ph': 'पासवर्ड लिखें',
+            'auth.login': 'लॉगिन', 'auth.register': 'रजिस्टर',
+            'auth.toRegister': 'खाता नहीं है? यहाँ रजिस्टर करें',
+            'auth.toLogin': 'खाता है? यहाँ लॉगिन करें',
+            'sec.telegram': 'टेलीग्राम कनेक्शन', 'sec.telegram.sub': 'आपकी फ़ाइलें कहाँ भेजी जाएँगी',
+            'f.api_id': 'टेलीग्राम API ID', 'f.api_hash': 'टेलीग्राम API HASH',
+            'f.bot_token': 'बॉट टोकन', 'f.chat_id': 'लक्ष्य चैनल / ग्रुप ID',
+            'sec.mode': 'रूपांतरण विकल्प', 'sec.mode.sub': 'हर फ़ाइल के साथ क्या करना है चुनें',
+            'mode.original': 'मूल', 'mode.original.sub': 'बिना रूपांतरण — सबसे तेज़',
+            'mode.video': 'वीडियो', 'mode.video.sub': 'वीडियो को छोटे रिज़ॉल्यूशन में बदलें',
+            'mode.audio': 'MP3 ऑडियो', 'mode.audio.sub': 'ऑडियो ट्रैक MP3 के रूप में निकालें',
+            'mode.yt_audio': 'YT ऑडियो', 'mode.yt_audio.sub': 'केवल YouTube ऑडियो, बिना रूपांतरण (.m4a/.webm)',
+            'f.video_quality': 'लक्ष्य वीडियो रिज़ॉल्यूशन',
+            'vq.1080': '1080p (फुल HD)', 'vq.720': '720p (HD)', 'vq.480': '480p (SD)',
+            'vq.360': '360p (कम)', 'vq.260': '260p (अल्ट्रा कम)',
+            'f.audio_quality': 'ऑडियो बिटरेट',
+            'aq.320k': '320 kbps (स्टूडियो क्वालिटी)', 'aq.256k': '256 kbps (उच्च गुणवत्ता)',
+            'aq.192k': '192 kbps (स्टैंडर्ड)', 'aq.128k': '128 kbps (अच्छा)',
+            'aq.96k': '96 kbps (कॉम्पैक्ट)', 'aq.64k': '64 kbps (छोटा — आवाज़)',
+            'aq.48k': '48 kbps (पॉडकास्ट / आवाज़)', 'aq.32k': '32 kbps (पॉडकास्ट — डेटा सेवर)',
+            'aq.24k': '24 kbps (आवाज़ — अल्ट्रा सेवर)', 'aq.16k': '16 kbps (केवल आवाज़ — अधिकतम कम्प्रेशन)',
+            'sec.links': 'लिंक और अतिरिक्त', 'sec.links.sub': 'लिंक, प्रॉक्सी और कुकीज़ डालें',
+            'f.urls': 'डाउनलोड URL (हर लाइन में एक लिंक)',
+            'f.urls.ph': 'https://example.com/movie.mp4&#10;https://drive.google.com/file/d/...&#10;https://streamingsite.com/video.mkv',
+            'f.proxy': 'प्रॉक्सी URL (वैकल्पिक)', 'f.proxy.ph': 'http://user:pass@host:port (खाली छोड़ दें)',
+            'f.cookies': 'Cookies.txt सामग्री (वैकल्पिक)',
+            'f.cookies.ph': 'यहाँ Netscape-फ़ॉर्मेट cookies.txt सामग्री पेस्ट करें। यह केवल इस रन के लिए उपयोग होगी, सहेजी नहीं जाएगी।',
+            'f.cookies.hint': 'उन साइटों के लिए जिन्हें पहले ब्राउज़र में साइन-इन या आयु सत्यापन चाहिए',
+            'f.cookies.file': '...या फ़ाइल अपलोड करें:',
+            'f.shutdown': 'सभी अपलोड पूरे होने पर वर्कफ़्लो बंद करें',
+            'btn.start': 'प्रोसेस और अपलोड शुरू करें', 'btn.cancel': 'कार्य रद्द करें',
+            'btn.kill': 'पूरा GitHub Actions वर्कफ़्लो बंद करें',
+            'status.overallIdle': 'कुल: निष्क्रिय', 'status.downloadIdle': 'डाउनलोड / रूपांतरण: निष्क्रिय',
+            'status.uploadIdle': 'अपलोड: निष्क्रिय',
+            'log.title': 'लाइव कंसोल आउटपुट', 'log.clear': 'लॉग साफ़ करें',
+            'stage.download': 'डाउनलोड / रूपांतरण', 'stage.upload': 'अपलोड',
+            'alert.auth': 'कृपया उपयोगकर्ता नाम और पासवर्ड दोनों लिखें!',
+            'alert.registered': 'खाता सफलतापूर्वक बनाया गया! कृपया लॉगिन करें।',
+            'alert.authError': 'प्रमाणीकरण त्रुटि!',
+            'alert.connFailed': 'कनेक्शन विफल: ',
+            'alert.fillAll': 'कृपया सभी कॉन्फ़िगरेशन फ़ील्ड भरें!',
+            'confirm.cancel': 'क्या आप वाकई चल रहे कार्य को रद्द करना चाहते हैं?',
+            'confirm.kill': 'क्या आप वाकई पूरा GitHub Actions रनर बंद करना चाहते हैं?',
+            'alert.killed': 'वर्कफ़्लो सफलतापूर्वक बंद हुआ!',
+            'cookies.loaded': 'लोड हुआ: {name} (केवल इस रन के लिए)'
+        }
+        };
+
+        function t(k) {
+            return (I18N[currentLang] && I18N[currentLang][k] !== undefined)
+                ? I18N[currentLang][k]
+                : (I18N.en[k] !== undefined ? I18N.en[k] : k);
+        }
+
+        function applyLang(lang) {
+            document.documentElement.lang = lang;
+            document.querySelectorAll('[data-i18n]').forEach(function (el) {
+                const v = t(el.getAttribute('data-i18n'));
+                if (v !== undefined) el.textContent = v;
+            });
+            document.querySelectorAll('[data-i18n-ph]').forEach(function (el) {
+                const v = t(el.getAttribute('data-i18n-ph'));
+                if (v !== undefined) el.placeholder = v;
+            });
+            const sel = document.getElementById('upload_mode');
+            if (sel) document.getElementById('mode_desc').textContent = t('mode.' + sel.value + '.sub');
+            document.getElementById('auth_title').textContent = t(isLoginMode ? 'auth.title.login' : 'auth.title.register');
+            document.getElementById('auth_btn').textContent = t(isLoginMode ? 'auth.login' : 'auth.register');
+            document.getElementById('auth_toggle_text').textContent = t(isLoginMode ? 'auth.toRegister' : 'auth.toLogin');
+        }
+
+        function setLang(lang) {
+            if (!I18N[lang]) lang = 'en';
+            currentLang = lang;
+            lsSet('ui_lang', lang);
+            const chip = document.getElementById('lang_select');
+            if (chip) chip.value = lang;
+            applyLang(lang);
+        }
+
+        /* ---- Theme (Material 3 light / dark) ---- */
+        function setTheme(mode) {
+            document.documentElement.setAttribute('data-theme', mode);
+            lsSet('ui_theme', mode);
+            const moon = document.getElementById('icon_moon');
+            const sun = document.getElementById('icon_sun');
+            if (moon && sun) {
+                moon.classList.toggle('hidden', mode !== 'dark');
+                sun.classList.toggle('hidden', mode !== 'light');
+            }
+        }
+        function toggleTheme() {
+            setTheme(document.documentElement.getAttribute('data-theme') === 'light' ? 'dark' : 'light');
+        }
+
+        /* ---- Mode segmented control (keeps the hidden <select> in sync) ---- */
+        function setMode(mode) {
+            const sel = document.getElementById('upload_mode');
+            if (sel) sel.value = mode;
+            document.querySelectorAll('.seg-btn').forEach(function (b) {
+                const on = b.getAttribute('data-mode') === mode;
+                b.classList.toggle('selected', on);
+                b.setAttribute('aria-pressed', on ? 'true' : 'false');
+            });
+            const desc = document.getElementById('mode_desc');
+            if (desc) desc.textContent = t('mode.' + mode + '.sub');
+            toggleFormatOptions();
+        }
 
         function toggleAuthMode() {
             isLoginMode = !isLoginMode;
-            document.getElementById('auth_title').textContent = isLoginMode ? "Account Login" : "Create an Account";
-            document.getElementById('auth_btn').textContent = isLoginMode ? "Login" : "Register";
-            document.getElementById('auth_toggle_text').textContent = isLoginMode ? "Don't have an account? Register here" : "Already have an account? Login here";
+            document.getElementById('auth_title').textContent = t(isLoginMode ? 'auth.title.login' : 'auth.title.register');
+            document.getElementById('auth_btn').textContent = t(isLoginMode ? 'auth.login' : 'auth.register');
+            document.getElementById('auth_toggle_text').textContent = t(isLoginMode ? 'auth.toRegister' : 'auth.toLogin');
         }
 
         function toggleFormatOptions() {
@@ -451,7 +756,7 @@ HTML_UI = """
         async function handleAuth() {
             const u = document.getElementById('auth_user').value.trim();
             const p = document.getElementById('auth_pass').value.trim();
-            if(!u || !p) return alert("Please enter both username and password!");
+            if(!u || !p) return alert(t('alert.auth'));
 
             const endpoint = isLoginMode ? "/api/login" : "/api/register";
             try {
@@ -463,32 +768,34 @@ HTML_UI = """
                 const data = await res.json();
                 if(res.ok) {
                     if (isLoginMode) {
-                        localStorage.setItem('auth_session_user', u);
+                        lsSet('auth_session_user', u);
                         showDashboard();
                     } else {
-                        alert("Account created successfully! Please login.");
+                        alert(t('alert.registered'));
                         toggleAuthMode();
                     }
                 } else {
-                    alert(data.detail || "Authentication error!");
+                    alert(data.detail || t('alert.authError'));
                 }
             } catch(e) {
-                alert("Connection failed: " + e.message);
+                alert(t('alert.connFailed') + e.message);
             }
         }
 
         function showDashboard() {
             document.getElementById('auth_section').classList.add('hidden');
             document.getElementById('dashboard_section').classList.remove('hidden');
+            document.getElementById('logout_btn').classList.remove('hidden');
             ['api_id', 'api_hash', 'bot_token', 'chat_id'].forEach(id => {
-                const s = localStorage.getItem(id);
+                const s = lsGet(id);
                 if(s) document.getElementById(id).value = s;
             });
+            setMode(document.getElementById('upload_mode').value || 'original');
             connectWS();
         }
 
         function logout() {
-            localStorage.removeItem('auth_session_user');
+            lsDel('auth_session_user');
             location.reload();
         }
 
@@ -500,7 +807,7 @@ HTML_UI = """
 
         function setStageBar(stage, percent, label) {
             const pre = stage === 'upload' ? 'up' : 'dl';
-            const head = stage === 'upload' ? '⬆️ Upload — ' : '⬇️ Download/Convert — ';
+            const head = stage === 'upload' ? t('stage.upload') + ' — ' : t('stage.download') + ' — ';
             const clean = String(label).replace(/^(Download\/Convert:|Upload:)\s*/, '');
             document.getElementById(pre + '_label').textContent = head + clean;
             document.getElementById(pre + '_percent').textContent = percent.toFixed(1) + '%';
@@ -562,7 +869,7 @@ HTML_UI = """
             const reader = new FileReader();
             reader.onload = () => {
                 document.getElementById('cookies_text').value = String(reader.result || '');
-                document.getElementById('cookies_file_name').textContent = 'Loaded: ' + f.name + ' (used only for this run)';
+                document.getElementById('cookies_file_name').textContent = t('cookies.loaded').replace('{name}', f.name);
             };
             reader.readAsText(f);
         }
@@ -581,9 +888,9 @@ HTML_UI = """
             const audio_quality = document.getElementById('audio_quality').value;
 
             if(!api_id || !api_hash || !bot_token || !chat_id || !file_urls) {
-                return alert("Please fill in all configuration fields!");
+                return alert(t('alert.fillAll'));
             }
-            ['api_id', 'api_hash', 'bot_token', 'chat_id'].forEach(id => localStorage.setItem(id, eval(id)));
+            ['api_id', 'api_hash', 'bot_token', 'chat_id'].forEach(id => lsSet(id, eval(id)));
 
             const payload = {
                 api_id, api_hash, bot_token, chat_id, file_urls, auto_shutdown,
@@ -596,7 +903,7 @@ HTML_UI = """
         }
 
         function cancelCurrentTask() {
-            if (confirm("Are you sure you want to cancel the running task?")) {
+            if (confirm(t('confirm.cancel'))) {
                 fetch('/api/cancel', { method: 'POST' }).then(r => r.json()).then(res => {
                     document.getElementById('cancelBtn').disabled = true;
                 });
@@ -604,20 +911,45 @@ HTML_UI = """
         }
 
         function killWorkflow() {
-            if (confirm("Are you sure you want to kill the entire GitHub Actions runner?")) {
+            if (confirm(t('confirm.kill'))) {
                 fetch('/api/kill', { method: 'POST' }).then(() => {
-                    alert("Workflow stopped successfully!");
+                    alert(t('alert.killed'));
                 });
             }
         }
 
+        // Init: language + theme
+        (function initPrefs() {
+            const savedLang = lsGet('ui_lang');
+            if (savedLang && I18N[savedLang]) {
+                currentLang = savedLang;
+            } else {
+                const nav = (navigator.language || 'en').slice(0, 2);
+                if (nav === 'bn') currentLang = 'bn';
+                else if (nav === 'hi') currentLang = 'hi';
+            }
+            const chip = document.getElementById('lang_select');
+            if (chip) chip.value = currentLang;
+            applyLang(currentLang);
+
+            const savedTheme = lsGet('ui_theme');
+            if (savedTheme === 'light' || savedTheme === 'dark') {
+                setTheme(savedTheme);
+            } else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) {
+                setTheme('light');
+            } else {
+                setTheme('dark');
+            }
+        })();
+
         // Check active session
-        if(localStorage.getItem('auth_session_user')) {
+        if(lsGet('auth_session_user')) {
             showDashboard();
         }
     </script>
 </body>
 </html>
+
 """
 
 @app.get("/")
