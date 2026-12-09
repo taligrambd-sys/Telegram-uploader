@@ -1,20 +1,11 @@
-# Telegram Uploader — Download YouTube Videos & Audio to Telegram
+# Telegram Uploader
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![GitHub stars](https://img.shields.io/github/stars/taligrambd-sys/Telegram-uploader?style=social)](https://github.com/taligrambd-sys/Telegram-uploader/stargazers)
-
-Free, open-source Telegram uploader: download YouTube videos, extract MP3
-audio, and send files to your Telegram channel or group — right from a web
-dashboard. It runs on GitHub Actions with an ngrok dashboard, so nothing
-is installed on your own machine and there is no server to maintain.
-Perfect for saving YouTube videos to Telegram, converting YouTube to MP3,
-and sending large videos to a channel without using your phone's storage
-or mobile data.
+A FastAPI dashboard (served through ngrok from a GitHub Actions run) that
+downloads a video/audio link, converts it if needed, and uploads it to
+Telegram. Nothing is installed on your own machine — the whole thing runs on
+GitHub's runner.
 
 Made by Kaalsoft — join the community: https://t.me/bnteach
-
-> If this tool helps you, please ⭐ star the repo — it helps others
-> discover it.
 
 ## What it does
 
