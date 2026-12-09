@@ -8,6 +8,7 @@ import re
 import asyncio
 import sqlite3
 import hashlib
+import secrets
 from pathlib import Path
 from urllib.parse import unquote, urlparse, parse_qs
 # --- Python version guard (runs before anything else is imported) ---
@@ -104,6 +105,38 @@ init_db()
 
 def hash_pw(pw):
     return hashlib.sha256(pw.encode()).hexdigest()
+
+# --- Dashboard sessions (2026-12-09) ---
+# Login used to be frontend-only: /api/start, /api/cancel, /api/kill and the
+# live-log websocket accepted anyone who reached the ngrok link. Now a login
+# issues a random token and every state-changing call must present it.
+# Tokens live only in memory -- they die with the run, like users.db.
+SESSIONS = {}
+
+def _new_session(username):
+    token = secrets.token_hex(32)
+    SESSIONS[token] = username
+    return token
+
+def _user_count():
+    conn = sqlite3.connect(DB_FILE)
+    c = conn.cursor()
+    c.execute("SELECT COUNT(*) FROM users")
+    n = c.fetchone()[0]
+    conn.close()
+    return n
+
+def require_auth(request: Request):
+    token = request.headers.get("X-Auth-Token", "")
+    if not token or token not in SESSIONS:
+        raise HTTPException(status_code=401, detail="Login required")
+    return SESSIONS[token]
+
+# Optional stronger mode: if the workflow passes DASHBOARD_PASSWORD
+# (repo Secret), it is the only dashboard password and registration is
+# closed entirely. Without it, the first registered account owns the run
+# and registration closes after that.
+OWNER_PASSWORD = os.environ.get("DASHBOARD_PASSWORD", "").strip()
 
 STATE = {
     "is_running": False,
@@ -568,6 +601,19 @@ HTML_UI = """
         function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
         function lsDel(k) { try { localStorage.removeItem(k); } catch (e) {} }
 
+        /* ---- dashboard session token (server checks it on every /api call) ---- */
+        function authHeaders() {
+            const h = {'Content-Type': 'application/json'};
+            const t = lsGet('auth_token');
+            if (t) h['X-Auth-Token'] = t;
+            return h;
+        }
+        function authFailed() {
+            lsDel('auth_token');
+            lsDel('auth_session_user');
+            location.reload();
+        }
+
         /* ---- i18n: English / Bengali / Hindi ---- */
         const I18N = {
         en: {
@@ -837,14 +883,14 @@ HTML_UI = """
                     body: JSON.stringify({username: u, password: p})
                 });
                 const data = await res.json();
-                if(res.ok) {
-                    if (isLoginMode) {
-                        lsSet('auth_session_user', u);
-                        showDashboard();
-                    } else {
-                        alert(t('alert.registered'));
-                        toggleAuthMode();
-                    }
+                if(res.ok && data.token) {
+                    lsSet('auth_token', data.token);
+                    lsSet('auth_session_user', u);
+                    showDashboard();
+                } else if(res.ok) {
+                    alert(t('alert.registered'));
+                    toggleAuthMode();
+                } else {
                 } else {
                     alert(data.detail || t('alert.authError'));
                 }
@@ -866,6 +912,8 @@ HTML_UI = """
         }
 
         function logout() {
+            try { fetch('/api/logout', { method: 'POST', headers: authHeaders() }); } catch(e) {}
+            lsDel('auth_token');
             lsDel('auth_session_user');
             location.reload();
         }
@@ -890,7 +938,8 @@ HTML_UI = """
         }
 
         function connectWS() {
-            ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
+            ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws?token=' + encodeURIComponent(lsGet('auth_token') || ''));
+            ws.onclose = function(e) { if (e.code === 4401) authFailed(); };
             ws.onmessage = function(e) {
                 const d = JSON.parse(e.data);
                 const logBox = document.getElementById('logs');
@@ -973,14 +1022,14 @@ HTML_UI = """
                 feature_quality, adv_video_height, adv_video_bitrate, adv_audio_bitrate
             };
             fetch('/api/start', {
-                method: 'POST', headers: {'Content-Type': 'application/json'},
+                method: 'POST', headers: authHeaders(),
                 body: JSON.stringify(payload)
-            }).then(r => r.json()).then(res => { if(res.error) alert(res.error); });
+            }).then(r => { if (r.status === 401) { authFailed(); return {}; } return r.json(); }).then(res => { if(res.error) alert(res.error); });
         }
 
         function cancelCurrentTask() {
             if (confirm(t('confirm.cancel'))) {
-                fetch('/api/cancel', { method: 'POST' }).then(r => r.json()).then(res => {
+                fetch('/api/cancel', { method: 'POST', headers: authHeaders() }).then(r => { if (r.status === 401) { authFailed(); return {}; } return r.json(); }).then(res => {
                     document.getElementById('cancelBtn').disabled = true;
                 });
             }
@@ -988,9 +1037,7 @@ HTML_UI = """
 
         function killWorkflow() {
             if (confirm(t('confirm.kill'))) {
-                fetch('/api/kill', { method: 'POST' }).then(() => {
-                    alert(t('alert.killed'));
-                });
+                fetch('/api/kill', { method: 'POST', headers: authHeaders() }).then(r => { if (r.status === 401) authFailed(); else alert(t('alert.killed')); });
             }
         }
 
@@ -1018,8 +1065,8 @@ HTML_UI = """
             }
         })();
 
-        // Check active session
-        if(lsGet('auth_session_user')) {
+        // Check active session (username alone is not a login -- the server checks the token)
+        if(lsGet('auth_session_user') && lsGet('auth_token')) {
             showDashboard();
         }
     </script>
@@ -1039,6 +1086,10 @@ async def register(request: Request):
     p = data.get("password", "").strip()
     if not u or not p:
         raise HTTPException(status_code=400, detail="Username and password cannot be empty!")
+    if OWNER_PASSWORD:
+        raise HTTPException(status_code=403, detail="Registration is closed — log in with the dashboard password.")
+    if _user_count() > 0:
+        raise HTTPException(status_code=403, detail="Registration is closed — an account already exists. Please login instead.")
     
     conn = sqlite3.connect(DB_FILE)
     c = conn.cursor()
@@ -1050,7 +1101,7 @@ async def register(request: Request):
     c.execute("INSERT INTO users VALUES (?, ?)", (u, hash_pw(p)))
     conn.commit()
     conn.close()
-    return {"status": "ok"}
+    return {"status": "ok", "token": _new_session(u)}
 
 @app.post("/api/login")
 async def login(request: Request):
@@ -1059,6 +1110,10 @@ async def login(request: Request):
     p = data.get("password", "").strip()
     if not u or not p:
         raise HTTPException(status_code=400, detail="Username and password cannot be empty!")
+    if OWNER_PASSWORD:
+        if p != OWNER_PASSWORD:
+            raise HTTPException(status_code=400, detail="Incorrect password! Please try again.")
+        return {"status": "ok", "token": _new_session(u)}
 
     conn = sqlite3.connect(DB_FILE)
     c = conn.cursor()
@@ -1072,10 +1127,17 @@ async def login(request: Request):
     if row[0] != hash_pw(p):
         raise HTTPException(status_code=400, detail="Incorrect password! Please try again.")
         
+    return {"status": "ok", "token": _new_session(u)}
+
+@app.post("/api/logout")
+async def logout_endpoint(request: Request):
+    SESSIONS.pop(request.headers.get("X-Auth-Token", ""), None)
     return {"status": "ok"}
 
+
 @app.post("/api/cancel")
-async def cancel_task():
+async def cancel_task(request: Request):
+    require_auth(request)
     global CANCEL_REQUESTED, CURRENT_SUBPROCESS
     CANCEL_REQUESTED = True
     add_log("🛑 Task cancellation requested by user!", True)
@@ -1085,7 +1147,8 @@ async def cancel_task():
     return {"status": "cancelling"}
 
 @app.post("/api/kill")
-async def kill_workflow():
+async def kill_workflow(request: Request):
+    require_auth(request)
     add_log("🛑 Entire workflow terminated by user!", True)
     async def shutdown_task():
         await asyncio.sleep(1)
@@ -2597,6 +2660,7 @@ async def background_worker(api_id, api_hash, bot_token, chat_id, urls, auto_shu
 
 @app.post("/api/start")
 async def start_task(request: Request):
+    require_auth(request)
     if STATE["is_running"]:
         return {"error": "A task is already running! Please wait or cancel it."}
     
@@ -2629,6 +2693,10 @@ async def start_task(request: Request):
 
 @app.websocket("/ws")
 async def ws_endpoint(ws: WebSocket):
+    _tok = ws.query_params.get("token", "")
+    if _tok not in SESSIONS:
+        await ws.close(code=4401)
+        return
     await ws.accept()
     active_sockets.add(ws)
     await ws.send_json({"type": "init", "state": STATE})
