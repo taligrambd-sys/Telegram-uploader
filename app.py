@@ -609,8 +609,9 @@ HTML_UI = """
             return h;
         }
         function authFailed() {
+            // Clear only the token, not the username: autoLogin() below
+            // can then sign back in with the stored password by itself.
             lsDel('auth_token');
-            lsDel('auth_session_user');
             location.reload();
         }
 
@@ -886,11 +887,11 @@ HTML_UI = """
                 if(res.ok && data.token) {
                     lsSet('auth_token', data.token);
                     lsSet('auth_session_user', u);
+                    lsSet('auth_pw', p);
                     showDashboard();
                 } else if(res.ok) {
                     alert(t('alert.registered'));
                     toggleAuthMode();
-                } else {
                 } else {
                     alert(data.detail || t('alert.authError'));
                 }
@@ -914,6 +915,7 @@ HTML_UI = """
         function logout() {
             try { fetch('/api/logout', { method: 'POST', headers: authHeaders() }); } catch(e) {}
             lsDel('auth_token');
+            lsDel('auth_pw');
             lsDel('auth_session_user');
             location.reload();
         }
@@ -1065,10 +1067,28 @@ HTML_UI = """
             }
         })();
 
-        // Check active session (username alone is not a login -- the server checks the token)
-        if(lsGet('auth_session_user') && lsGet('auth_token')) {
-            showDashboard();
-        }
+        // Auto-login: the runner is fresh on every run, so the server
+        // forgets accounts each time — but the browser remembers the
+        // dashboard username/password (like it already does for the
+        // Telegram token) and signs back in, or re-registers, by itself.
+        (async function autoLogin() {
+            const u = lsGet('auth_session_user');
+            const p = lsGet('auth_pw');
+            const t = lsGet('auth_token');
+            if (u && t) { showDashboard(); return; }
+            if (!u || !p) return;
+            try {
+                let res = await fetch('/api/login', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({username: u, password: p}) });
+                if (!res.ok) {
+                    res = await fetch('/api/register', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({username: u, password: p}) });
+                }
+                const data = await res.json();
+                if (res.ok && data.token) {
+                    lsSet('auth_token', data.token);
+                    showDashboard();
+                }
+            } catch(e) {}
+        })();
     </script>
 </body>
 </html>

@@ -67,11 +67,11 @@ Actions → New repository secret** and add:
    also prints the link in the run log and the step summary, but GitHub
    masks it as `***` there because the domain is a Secret — you already
    know your own domain, so just open it directly.)
-3. **Register first** — the first account created on a run owns it, and
-   registration closes after that. Then log in. You must register again
-   on every new run, because the account database only lives for that run.
-   **Open the link and register right away, and never share your live
-   link.**
+3. **Register once** — the first account created on a run owns it, and
+   registration closes after that. Your browser remembers the dashboard
+   login and signs you back in automatically on later runs, so you only
+   type it once. **On the very first run, open the link and register
+   right away, and never share your live link.**
 4. In the dashboard, paste your Telegram `api_id`, `api_hash`, bot token
    and target channel/group ID, paste a download link, pick a mode and
    press Start. The file is uploaded to your Telegram channel/group.
@@ -80,9 +80,10 @@ Actions → New repository secret** and add:
 
 ## Notes
 
-- **Your Telegram credentials are never in this code.** They are typed
-  into the dashboard each run and kept only in your own browser's local
-  storage.
+- **Your Telegram credentials are never in this code.** You type them
+  once; afterwards they are kept only in your own browser's local
+  storage and filled in automatically on later runs. The dashboard
+  login is remembered the same way.
 - **Download history is not saved in Actions logs.** Download URLs,
   video titles and visitor IPs are not written to the run log, and the
   ngrok URL is masked there. The live dashboard still shows progress
