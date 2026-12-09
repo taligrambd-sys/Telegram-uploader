@@ -1,0 +1,19 @@
+# Runtime files — never commit these
+users.db
+users.db-journal
+session_cookies.txt
+saved_cookies.txt
+runtime_cookies.txt
+*cookies*.txt
+*.session
+*.session-journal
+web_uploader_session*
+bot_session*
+temp_task_*/
+
+# Python
+__pycache__/
+*.pyc
+
+# Local secrets
+.env

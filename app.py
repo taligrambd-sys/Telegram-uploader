@@ -188,7 +188,9 @@ def add_log(msg, is_error=False):
     STATE["logs"].append(log_item)
     if len(STATE["logs"]) > 250:
         STATE["logs"].pop(0)
-    print(f"[{'ERROR' if is_error else 'INFO'}] {msg}")
+    # NOTE (2026-12-09): deliberately NO print() here. Logs stay in memory
+    # and go to the dashboard over websocket only — printing them would
+    # write every download URL / file name into the GitHub Actions run log.
     try:
         loop = asyncio.get_running_loop()
         loop.create_task(broadcast({"type": "log", **log_item}))
@@ -1640,6 +1642,10 @@ def _ytdlp_download_once(url, output_dir, loop, use_impersonate, player_clients=
         'merge_output_format': 'mp4',
         'nocheckcertificate': True,
         'no_warnings': True,
+        # No stdout output: yt-dlp progress lines carry the URL and the
+        # video title (file name) — they would land in the Actions run log.
+        'quiet': True,
+        'noprogress': True,
         'retries': 3 if quick else 10,
         'extractor_retries': 1 if quick else 3,
         'fragment_retries': 3 if quick else 10,
@@ -2633,4 +2639,4 @@ async def ws_endpoint(ws: WebSocket):
         active_sockets.discard(ws)
 
 if __name__ == "__main__":
-    uvicorn.run(app, host="0.0.0.0", port=8000)
+    uvicorn.run(app, host="0.0.0.0", port=8000, access_log=False)  # no client IPs in the Actions log
