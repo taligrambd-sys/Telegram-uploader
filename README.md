@@ -1,15 +1,26 @@
-# Telegram Uploader
+# Telegram Uploader — Universal Video & Audio Downloader to Telegram
 
-A FastAPI dashboard (served through ngrok from a GitHub Actions run) that
-downloads a video/audio link, converts it if needed, and uploads it to
-Telegram. Nothing is installed on your own machine — the whole thing runs on
-GitHub's runner.
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![GitHub stars](https://img.shields.io/github/stars/taligrambd-sys/Telegram-uploader?style=social)](https://github.com/taligrambd-sys/Telegram-uploader/stargazers)
+
+Free, open-source universal downloader for Telegram: download videos and
+audio from YouTube, Mega, Google Drive, Terabox, direct links and 1000+
+sites, convert them if needed, and send files to your Telegram channel
+or group — right from a web dashboard. It runs on GitHub Actions with an
+ngrok dashboard, so nothing is installed on your own machine and there
+is no server to maintain. Perfect for saving videos to Telegram,
+converting YouTube to MP3, and sending large videos to a channel without
+using your phone's storage or mobile data.
 
 Made by Kaalsoft — join the community: https://t.me/bnteach
+
+> If this tool helps you, please ⭐ star the repo — it helps others
+> discover it.
 
 ## What it does
 
 - **Modes:** Original, Video, MP3, YouTube Audio, Feature Phone (3GP)
+- **Sources:** YouTube, Mega, Google Drive, Terabox, direct video and audio links and HLS streams, plus hundreds of sites via yt-dlp
 - **Video:** pick a resolution (144p–1080p); if the source is smaller than
   the pick, the original is kept instead of upscaling
 - **Feature Phone:** MPEG-4 video in a 3GP container at 176x144 / 320x240,
