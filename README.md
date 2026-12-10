@@ -25,7 +25,8 @@ Made by Kaalsoft — join the community: https://t.me/bnteach
   the pick, the original is kept instead of upscaling
 - **Feature Phone:** MPEG-4 video in a 3GP container at 176x144 / 320x240,
   for 2G button phones (e.g. Symphony BL60, itel 5674) that cannot play
-  H.264 MP4
+  H.264 MP4. 176x144 is about 29 MB per 30 min; the Smallest size option
+  is about 20 MB per 30 min.
 - **Advanced options:** custom video height, custom video bitrate,
   custom audio bitrate
 - **UI:** Material 3 mobile-app style, English / বাংলা / हिन्दी switcher,

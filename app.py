@@ -492,6 +492,7 @@ HTML_UI = """
                     <label class="f-label" data-i18n="f.feature_quality">Feature Phone Size</label>
                     <select class="input" id="feature_quality">
                         <option value="144" data-i18n="fq.144">176×144 (Most phones)</option>
+                        <option value="144s" data-i18n="fq.144s">176×144 (Smallest size)</option>
                         <option value="240" data-i18n="fq.240">320×240 (Bigger screen)</option>
                     </select>
                 </div>
@@ -645,7 +646,7 @@ HTML_UI = """
             'aq.48k': '48 kbps (Podcast / Voice)', 'aq.32k': '32 kbps (Podcast — Data Saver)',
             'aq.24k': '24 kbps (Voice — Ultra Saver)', 'aq.16k': '16 kbps (Voice Only — Max Compression)',
             'f.feature_quality': 'Feature Phone Size',
-            'fq.144': '176×144 (Most phones)', 'fq.240': '320×240 (Bigger screen)',
+            'fq.144': '176×144 (Most phones)', 'fq.144s': '176×144 (Smallest size)', 'fq.240': '320×240 (Bigger screen)',
             'adv.title': 'Advanced Options', 'adv.sub': 'Custom values override the lists above. Leave blank to use the lists.',
             'adv.video_height': 'Custom Video Height (px)', 'adv.video_height.ph': 'e.g. 240',
             'adv.video_bitrate': 'Custom Video Bitrate (kbps)', 'adv.video_bitrate.ph': 'e.g. 400',
@@ -704,7 +705,7 @@ HTML_UI = """
             'aq.48k': '48 kbps (পডকাস্ট / ভয়েস)', 'aq.32k': '32 kbps (পডকাস্ট — ডেটা সেভার)',
             'aq.24k': '24 kbps (ভয়েস — আল্ট্রা সেভার)', 'aq.16k': '16 kbps (শুধু ভয়েস — সর্বোচ্চ কমপ্রেশন)',
             'f.feature_quality': 'ফিচার ফোন সাইজ',
-            'fq.144': '176×144 (বেশিরভাগ ফোন)', 'fq.240': '320×240 (বড় স্ক্রিন)',
+            'fq.144': '176×144 (বেশিরভাগ ফোন)', 'fq.144s': '176×144 (সবচেয়ে ছোট সাইজ)', 'fq.240': '320×240 (বড় স্ক্রিন)',
             'adv.title': 'অ্যাডভান্সড অপশন', 'adv.sub': 'কাস্টম ভ্যালু উপরের লিস্টের বদলে চলবে। খালি রাখলে লিস্টেরটাই চলবে।',
             'adv.video_height': 'কাস্টম ভিডিও উচ্চতা (px)', 'adv.video_height.ph': 'যেমন 240',
             'adv.video_bitrate': 'কাস্টম ভিডিও বিটরেট (kbps)', 'adv.video_bitrate.ph': 'যেমন 400',
@@ -763,7 +764,7 @@ HTML_UI = """
             'aq.48k': '48 kbps (पॉडकास्ट / आवाज़)', 'aq.32k': '32 kbps (पॉडकास्ट — डेटा सेवर)',
             'aq.24k': '24 kbps (आवाज़ — अल्ट्रा सेवर)', 'aq.16k': '16 kbps (केवल आवाज़ — अधिकतम कम्प्रेशन)',
             'f.feature_quality': 'फ़ीचर फ़ोन साइज़',
-            'fq.144': '176×144 (अधिकांश फ़ोन)', 'fq.240': '320×240 (बड़ी स्क्रीन)',
+            'fq.144': '176×144 (अधिकांश फ़ोन)', 'fq.144s': '176×144 (सबसे छोटा साइज़)', 'fq.240': '320×240 (बड़ी स्क्रीन)',
             'adv.title': 'उन्नत विकल्प', 'adv.sub': 'कस्टम मान ऊपर की सूची के बजाय चलेंगे। सूची इस्तेमाल करने के लिए खाली छोड़ें।',
             'adv.video_height': 'कस्टम वीडियो ऊंचाई (px)', 'adv.video_height.ph': 'जैसे 240',
             'adv.video_bitrate': 'कस्टम वीडियो बिटरेट (kbps)', 'adv.video_bitrate.ph': 'जैसे 400',
@@ -1353,24 +1354,34 @@ def _clamp_int(value, lo, hi):
         return hi
     return n
 
-def _feature_3gp_profile(target_h):
+def _feature_3gp_profile(target_h, smallest=False):
     # 144 -> QCIF 176x144 (plays on almost every 2G feature phone);
     # 240 -> QVGA 320x240 (bigger-screen feature phones).
+    # Bitrates are kept low on purpose: a 30-min video must stay small
+    # enough for a button phone (144p ~27 MB, 240p ~47 MB per 30 min).
+    # 15 fps is plenty on these tiny screens and lets the low bitrate
+    # look decent; maxrate+bufsize stop the encoder overshooting -b:v.
+    # "Smallest" (144s) drops to 64k video + 16k mono audio at 12 fps:
+    # ~18 MB per 30 min, still watchable on a 176x144 screen.
+    if smallest and int(target_h) <= 144:
+        return {"w": 176, "h": 144, "vbr": "64k", "abr": "16k", "fps": 12, "buf": "128k"}
     if int(target_h) <= 144:
-        return {"w": 176, "h": 144, "vbr": "200k", "abr": "48k"}
-    return {"w": 320, "h": 240, "vbr": "350k", "abr": "64k"}
+        return {"w": 176, "h": 144, "vbr": "100k", "abr": "24k", "fps": 15, "buf": "200k"}
+    return {"w": 320, "h": 240, "vbr": "180k", "abr": "32k", "fps": 15, "buf": "360k"}
 
 async def convert_to_3gp(file_path, target_height="144"):
     # 2G feature phones (Symphony BL60, itel 5674, ...) cannot decode
     # H.264 MP4 at all -- they need MPEG-4 video in a 3GP container at
     # QCIF/QVGA size. No upscale guard here: even a tiny source must be
     # re-encoded, because the codec/container change is the point.
+    raw_h = str(target_height)
+    smallest = raw_h.endswith("s")  # "144s" = 176x144 smallest-size tier
     try:
-        target_h = int(str(target_height))
+        target_h = int(raw_h.rstrip("s"))
     except Exception:
         target_h = 144
-    prof = _feature_3gp_profile(target_h)
-    add_log(f"📱 Converting to 3GP for feature phone ({prof['w']}x{prof['h']})...")
+    prof = _feature_3gp_profile(target_h, smallest)
+    add_log(f"📱 Converting to 3GP for feature phone ({prof['w']}x{prof['h']}{' — smallest size' if smallest else ''})...")
     total_dur = get_media_duration(file_path)
     base_dir = os.path.dirname(file_path)
     base_name = os.path.splitext(os.path.basename(file_path))[0]
@@ -1380,7 +1391,9 @@ async def convert_to_3gp(file_path, target_height="144"):
         "ffmpeg", "-y", "-i", file_path,
         "-map", "0:v:0", "-map", "0:a:0?",
         "-vf", f"scale={prof['w']}:{prof['h']}",
+        "-r", str(prof["fps"]),
         "-c:v", "mpeg4", "-b:v", prof["vbr"],
+        "-maxrate", prof["vbr"], "-bufsize", prof["buf"],
         "-c:a", "aac", "-b:a", prof["abr"], "-ac", "1",
         out_3gp
     ]
