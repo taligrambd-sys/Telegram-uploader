@@ -2417,7 +2417,9 @@ def process_large_file(file_path, max_size_bytes=2000*1024*1024):
     else:
         add_log("📦 File > 2GB. Splitting into 7z archive parts...")
         zip_output = os.path.join(base_dir, f"{file_name}.7z")
-        subprocess.run(["7z", "a", "-v2g", zip_output, file_path], stdout=subprocess.DEVNULL)
+        # -v1900m, NOT -v2g: 7z counts g as 1024 MB, so -v2g makes
+        # 2048 MB parts -- over Telegram's 2000 MB limit, upload fails.
+        subprocess.run(["7z", "a", "-v1900m", zip_output, file_path], stdout=subprocess.DEVNULL)
         part_files = sorted(glob.glob(os.path.join(base_dir, f"{file_name}.7z.*")))
         return part_files if part_files else [zip_output], "SPLIT_ZIP"
 
